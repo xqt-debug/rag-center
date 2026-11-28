@@ -38,7 +38,13 @@ def test_frozen_migration_upgrade_downgrade_upgrade(system):
     with engine.connect() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
-        assert set(Base.metadata.tables) <= set(inspect(connection).get_table_names(schema=schema))
+        inspector = inspect(connection)
+        assert set(Base.metadata.tables) <= set(inspector.get_table_names(schema=schema))
+        for table in ("sessions", "rate_buckets"):
+            indexes = {
+                index["name"]: index["column_names"] for index in inspector.get_indexes(table, schema=schema)
+            }
+            assert indexes[f"ix_{table}_expires_at"] == ["expires_at"]
         command.downgrade(config, "base")
         assert "users" not in inspect(connection).get_table_names(schema=schema)
         command.upgrade(config, "head")

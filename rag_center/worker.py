@@ -13,12 +13,24 @@ from .config import Settings, get_settings
 from .db import Database
 from .errors import DomainError, require
 from .ingestion import PageText, ParsedDocument, chunk_pages, parse_document
-from .models import Chunk, Document, DocumentVersion, Job, KnowledgeBase, Upload, User, uid
+from .models import (
+    Chunk,
+    Document,
+    DocumentVersion,
+    Job,
+    KnowledgeBase,
+    LoginSession,
+    RateBucket,
+    Upload,
+    User,
+    uid,
+)
 from .retrieval import Embedder, tokenize
 
 logger = logging.getLogger(__name__)
 MAX_EMBEDDING_ATTEMPTS = 3
 CLEANUP_INTERVAL_SECONDS = 60
+AUTH_CLEANUP_BATCH_SIZE = 1000
 
 
 @dataclass(frozen=True)
@@ -264,6 +276,29 @@ class Worker:
             heartbeat.join(timeout=2)
         return True
 
+    def _cleanup_expired_auth(self) -> None:
+        cutoff = time.time()
+        deleted = {}
+        with self.db.sessions() as session:
+            for model, primary_key in ((LoginSession, LoginSession.digest), (RateBucket, RateBucket.key)):
+                # 每轮只处理最早到期的一批。PostgreSQL 会跳过其他 Worker 已锁定的行。
+                expired_ids = (
+                    select(primary_key)
+                    .where(model.expires_at <= cutoff)
+                    .order_by(model.expires_at)
+                    .limit(AUTH_CLEANUP_BATCH_SIZE)
+                    .with_for_update(skip_locked=True)
+                )
+                result = session.execute(
+                    delete(model)
+                    .where(model.expires_at <= cutoff, primary_key.in_(expired_ids))
+                    .execution_options(synchronize_session=False)
+                )
+                deleted[model.__tablename__] = result.rowcount
+            session.commit()
+        if any(deleted.values()):
+            logger.info("Expired authentication records removed: %s", deleted)
+
     def cleanup(self) -> None:
         with self.db.sessions() as session:
             for upload in session.scalars(
@@ -289,9 +324,18 @@ class Worker:
 
     def run(self, stop: threading.Event) -> None:
         """独立工作进程与本地开发启动器共用的常驻处理循环。"""
-        last_cleanup = 0.0
+        last_auth_cleanup = last_cleanup = 0.0
         while not stop.is_set():
             try:
+                if time.time() - last_auth_cleanup > CLEANUP_INTERVAL_SECONDS:
+                    # 认证记录回收与文件清理独立计时和提交，文件失败也不影响已清理的记录。
+                    last_auth_cleanup = time.time()
+                    try:
+                        self._cleanup_expired_auth()
+                    except SQLAlchemyError as error:
+                        logger.warning(
+                            "Authentication cleanup temporarily unavailable: kind=%s", type(error).__name__
+                        )
                 if time.time() - last_cleanup > CLEANUP_INTERVAL_SECONDS:
                     self.cleanup()
                     last_cleanup = time.time()

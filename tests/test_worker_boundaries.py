@@ -1,5 +1,6 @@
 import io
 import threading
+import time
 
 import pytest
 from pydantic import ValidationError
@@ -7,10 +8,11 @@ from pypdf import PdfReader, PdfWriter
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from rag_center.auth import Auth, digest
 from rag_center.config import Settings
 from rag_center.errors import DomainError
 from rag_center.ingestion import ParsedDocument
-from rag_center.models import Chunk, Document, Job
+from rag_center.models import Chunk, Document, Job, LoginSession, RateBucket
 from tests.helpers import pdf_bytes
 
 
@@ -73,6 +75,51 @@ def test_worker_loop_recovers_transient_database_failure(system, monkeypatch, ca
     worker.run(stop)
     assert len(calls) == 2
     assert "sensitive provider payload" not in caplog.text
+
+
+def test_worker_cleans_expired_auth_in_batches_even_if_file_cleanup_fails(system, monkeypatch):
+    service, worker, principal, _, settings = system
+    monkeypatch.setattr("rag_center.worker.AUTH_CLEANUP_BATCH_SIZE", 2)
+    stop = threading.Event()
+
+    def fail_file_cleanup():
+        stop.set()
+        raise OSError("file cleanup failed")
+
+    monkeypatch.setattr(worker, "cleanup", fail_file_cleanup)
+    now = time.time()
+    active_digest = digest("active-session", settings.secret)
+    with service.db.sessions() as session:
+        for key, expiry in [
+            ("oldest", now - 30),
+            ("older", now - 20),
+            ("expired", now - 10),
+            ("active", now + 3600),
+        ]:
+            session.add(
+                LoginSession(
+                    digest=active_digest if key == "active" else key,
+                    user_id=principal.user_id,
+                    csrf="test-csrf",
+                    expires_at=expiry,
+                )
+            )
+            session.add(RateBucket(key=key, count=7, expires_at=expiry))
+        session.commit()
+
+    worker.run(stop)
+    with service.db.sessions() as session:
+        assert set(session.scalars(select(LoginSession.digest))) == {"expired", active_digest}
+        assert set(session.scalars(select(RateBucket.key))) == {"expired", "active"}
+
+    worker._cleanup_expired_auth()
+    worker._cleanup_expired_auth()
+    with service.db.sessions() as session:
+        assert list(session.scalars(select(LoginSession.digest))) == [active_digest]
+        assert session.execute(select(RateBucket.key, RateBucket.count)).all() == [("active", 7)]
+    assert (
+        Auth(service.db, settings).authenticate(session_token="active-session").user_id == principal.user_id
+    )
 
 
 def test_pdf_page_count_includes_trailing_blank_pages(system):

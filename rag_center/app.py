@@ -4,6 +4,8 @@ from pathlib import Path
 
 import anyio
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -57,6 +59,15 @@ class RegisterInput(LoginInput):
     password: str = Field(min_length=8, max_length=256)
 
 
+class AuthValidationErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class AuthValidationErrorResponse(BaseModel):
+    error: AuthValidationErrorDetail
+
+
 def create_app(settings=None):
     settings = settings or get_settings()
     settings.validate_deployment()
@@ -84,6 +95,16 @@ def create_app(settings=None):
     @app.exception_handler(DomainError)
     async def domain_error(request, exc):
         return JSONResponse({"error": exc.payload()}, status_code=exc.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        if request.scope.get("endpoint") in (login, register):
+            # 校验明细可能包含原始字段值或请求体。认证接口只返回固定文案。
+            response = AuthValidationErrorResponse(
+                error=AuthValidationErrorDetail(code="invalid_input", message="请检查账号和密码格式")
+            )
+            return JSONResponse(response.model_dump(), status_code=422)
+        return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request, exc):
@@ -155,13 +176,17 @@ def create_app(settings=None):
         )
         return response
 
-    @app.post("/api/auth/login")
+    auth_validation_response = {
+        422: {"model": AuthValidationErrorResponse, "description": "账号或密码格式无效"}
+    }
+
+    @app.post("/api/auth/login", responses=auth_validation_response)
     def login(body: LoginInput, request: Request):
         return login_response(
             *auth.login(body.username, body.password, request.client.host if request.client else "unknown")
         )
 
-    @app.post("/api/auth/register", status_code=201)
+    @app.post("/api/auth/register", status_code=201, responses=auth_validation_response)
     def register(body: RegisterInput, request: Request):
         response = login_response(
             *auth.register(body.username, body.password, request.client.host if request.client else "unknown")

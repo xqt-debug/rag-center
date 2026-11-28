@@ -92,6 +92,26 @@ def test_http_registration_login_cookie_csrf_and_removed_routes(system):
         assert client.post("/api/auth/login", json=body).json()["id"] == first["id"]
 
 
+@pytest.mark.parametrize("route", ["login", "register"])
+def test_auth_validation_returns_only_fixed_error(system, caplog, route):
+    _, _, _, _, settings = system
+    marker = "test-marker-for-auth-validation"
+    with caplog.at_level("DEBUG"), TestClient(create_app(settings)) as client:
+        cases = [
+            {"json": {"password": marker}},
+            {"json": {"username": "tester", "password": {"value": marker}}},
+            {"json": {"username": "tester", "password": marker, "unexpected": marker}},
+            {"json": [{"username": "tester", "password": marker}]},
+            {"content": "{", "headers": {"Content-Type": "application/json"}},
+        ]
+        for body in cases:
+            response = client.post(f"/api/auth/{route}", **body)
+            assert response.status_code == 422
+            assert response.json() == {"error": {"code": "invalid_input", "message": "请检查账号和密码格式"}}
+            assert "set-cookie" not in response.headers
+    assert marker not in caplog.text
+
+
 def test_production_supports_password_registration_without_sms(system):
     _, _, _, _, settings = system
     production = settings.model_copy(
