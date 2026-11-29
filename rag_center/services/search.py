@@ -71,7 +71,9 @@ class SearchOperations(Operations):
             full_query = func.plainto_tsquery("simple", " ".join(tokens))
             # 单词项沿用原查询。多词项允许部分命中，仍优先返回包含全部词项的片段。
             # tokenize 只保留中英文、数字及编号标点，不包含 tsquery 运算符。
-            candidate_query = full_query if len(tokens) == 1 else func.to_tsquery("simple", " | ".join(tokens))
+            candidate_query = (
+                full_query if len(tokens) == 1 else func.to_tsquery("simple", " | ".join(tokens))
+            )
             return list(
                 session.scalars(
                     base.where(Chunk.search_vector.bool_op("@@")(candidate_query))
