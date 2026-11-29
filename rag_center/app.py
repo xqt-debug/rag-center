@@ -18,7 +18,7 @@ from .db import Database
 from .errors import DomainError, require
 from .mcp_server import build_mcp
 from .models import User
-from .service import Service
+from .services.facade import Service
 
 
 class MCPAuthMiddleware:
@@ -230,7 +230,7 @@ def create_app(settings=None):
     def download(token: str, inline: bool = False):
         path, name = service.resolve_download(token)
         if inline:
-            from .media import image_media_type, is_image
+            from .services.files.media import image_media_type, is_image
 
             require(is_image(name), "unsupported_preview", "在线原文件预览仅支持图片")
             return FileResponse(

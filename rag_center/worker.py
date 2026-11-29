@@ -12,7 +12,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from .config import Settings, get_settings
 from .db import Database
 from .errors import DomainError, require
-from .ingestion import PageText, ParsedDocument, chunk_pages, parse_document
 from .models import (
     Chunk,
     Document,
@@ -25,7 +24,8 @@ from .models import (
     User,
     uid,
 )
-from .retrieval import Embedder, tokenize
+from .services.files.ingestion import PageText, ParsedDocument, resolve_format_handler
+from .services.retrieval import Embedder, tokenize
 
 logger = logging.getLogger(__name__)
 MAX_EMBEDDING_ATTEMPTS = 3
@@ -252,14 +252,10 @@ class Worker:
         try:
             # 解析和外部服务请求均在发布事务之外执行，避免长时间持锁。
             self._stage(claim, "parsing")
-            # Agent 已提供图片正文时无需再次 OCR；按版本持久化，重启/重试仍使用同一正文。
-            parsed = (
-                ParsedDocument([(None, claim.provided_text)], page_count=0)
-                if claim.provided_text is not None
-                else parse_document(claim.path, claim.filename)
-            )
+            handler = resolve_format_handler(claim.filename)
+            parsed = handler.parse(claim.path, claim.filename, claim.provided_text)
             self._stage(claim, "chunking")
-            pieces = chunk_pages(parsed.pages)
+            pieces = handler.split(parsed.pages)
             self._stage(claim, "indexing")
             vectors = self._reuse_vectors(claim, pieces)
             if not pieces:

@@ -235,6 +235,7 @@ release.env
 backups/
 postgres/
 files/
+!/rag_center/services/files/
 caddy.env
 cloudflared.env
 app-secrets.env

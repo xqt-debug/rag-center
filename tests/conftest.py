@@ -9,7 +9,7 @@ from rag_center.auth import Principal
 from rag_center.config import Settings
 from rag_center.db import Database
 from rag_center.models import User
-from rag_center.service import Service
+from rag_center.services.facade import Service
 from rag_center.worker import Worker
 
 

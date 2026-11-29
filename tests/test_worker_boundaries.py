@@ -11,8 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from rag_center.auth import Auth, digest
 from rag_center.config import Settings
 from rag_center.errors import DomainError
-from rag_center.ingestion import ParsedDocument
 from rag_center.models import Chunk, Document, Job, LoginSession, RateBucket
+from rag_center.services.files.ingestion import ParsedDocument
 from tests.helpers import pdf_bytes
 
 

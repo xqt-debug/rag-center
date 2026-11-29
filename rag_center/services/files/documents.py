@@ -11,13 +11,13 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import schemas
-from ..auth import Principal
-from ..errors import DomainError, require
-from ..media import is_image
-from ..models import ApiKey, Document, DocumentVersion, Job, Upload, uid
-from .resources import Operations
-from .serializers import document_json, index_details
+from ... import schemas
+from ...auth import Principal
+from ...errors import DomainError, require
+from ...models import ApiKey, Document, DocumentVersion, Job, Upload, uid
+from ..resources import Operations
+from ..serializers import document_json, index_details
+from .media import is_image
 
 
 class DocumentOperations(Operations):

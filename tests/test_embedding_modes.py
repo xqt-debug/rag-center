@@ -4,8 +4,8 @@ import pytest
 
 from rag_center.config import Settings
 from rag_center.errors import DomainError
-from rag_center.retrieval import Embedder
-from rag_center.service import Service
+from rag_center.services.facade import Service
+from rag_center.services.retrieval import Embedder
 from rag_center.worker import Worker
 
 
@@ -38,7 +38,7 @@ def test_missing_key_fails_before_network(monkeypatch):
     def unexpected_network(*args, **kwargs):
         pytest.fail("缺少密钥时不应访问向量服务")
 
-    monkeypatch.setattr("rag_center.retrieval.httpx.Client", unexpected_network)
+    monkeypatch.setattr("rag_center.services.retrieval.httpx.Client", unexpected_network)
     with pytest.raises(DomainError, match="尚未配置真实向量模型"):
         Embedder(settings).embed(["文本"])
 

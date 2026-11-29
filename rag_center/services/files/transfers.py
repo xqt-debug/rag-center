@@ -10,11 +10,11 @@ from itsdangerous import BadSignature, SignatureExpired
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import schemas
-from ..auth import Principal
-from ..errors import DomainError, require
-from ..models import ApiKey, DocumentVersion, Upload, User, uid
-from .resources import Operations
+from ... import schemas
+from ...auth import Principal
+from ...errors import DomainError, require
+from ...models import ApiKey, DocumentVersion, Upload, User, uid
+from ..resources import Operations
 
 
 class TransferOperations(Operations):

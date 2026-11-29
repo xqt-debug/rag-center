@@ -6,7 +6,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageOps
 
-from .errors import DomainError, require
+from ...errors import DomainError, require
 
 MAX_OCR_FRAMES = 12
 _engine_lock = threading.Lock()

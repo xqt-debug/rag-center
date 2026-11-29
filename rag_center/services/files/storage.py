@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from ..config import Settings
-from ..errors import DomainError, require
-from ..media import IMAGE_TYPES, is_image, validate_image
+from ...config import Settings
+from ...errors import DomainError, require
+from .media import IMAGE_TYPES, is_image, validate_image
 
 
 class FileStorage:

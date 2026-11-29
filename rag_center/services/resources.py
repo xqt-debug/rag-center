@@ -6,10 +6,10 @@ from itsdangerous import URLSafeTimedSerializer
 
 from ..config import Settings
 from ..db import Database
-from ..retrieval import Embedder
 from .access import AccessPolicy
+from .files.storage import FileStorage
 from .quota import QuotaPolicy
-from .storage import FileStorage
+from .retrieval import Embedder
 
 
 @dataclass(frozen=True)

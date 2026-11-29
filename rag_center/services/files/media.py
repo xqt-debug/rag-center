@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from .errors import DomainError, require
+from ...errors import DomainError, require
 
 IMAGE_TYPES = {
     ".png": ("PNG", "image/png"),

@@ -1,0 +1,36 @@
+import pytest
+
+from rag_center.errors import DomainError
+from rag_center.services.files.ingestion import (
+    parse_image,
+    parse_markdown,
+    parse_pdf,
+    parse_txt,
+    resolve_format_handler,
+)
+
+
+@pytest.mark.parametrize(
+    ("extension", "parser"),
+    [
+        ("txt", parse_txt),
+        ("md", parse_markdown),
+        ("pdf", parse_pdf),
+        ("png", parse_image),
+        ("jpg", parse_image),
+        ("jpeg", parse_image),
+        ("gif", parse_image),
+        ("webp", parse_image),
+        ("bmp", parse_image),
+    ],
+)
+def test_resolves_handler_for_each_supported_extension(extension, parser):
+    assert resolve_format_handler(f"资料.{extension}").parse is parser
+    assert resolve_format_handler(f"资料.{extension.upper()}").parse is parser
+
+
+def test_unregistered_extension_is_rejected():
+    with pytest.raises(DomainError) as error:
+        resolve_format_handler("资料.docx")
+
+    assert error.value.code == "unsupported_type"

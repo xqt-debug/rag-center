@@ -10,7 +10,7 @@ from PIL import Image
 from rag_center.auth import Principal
 from rag_center.errors import DomainError
 from rag_center.models import DocumentVersion, Upload
-from rag_center.service import Service
+from rag_center.services.facade import Service
 from rag_center.worker import Worker
 
 
@@ -36,7 +36,7 @@ def no_ocr(image):
 
 def test_image_and_text_survive_worker_restart_and_idempotent_replay(system, monkeypatch):
     service, _, principal, _, settings = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", no_ocr)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", no_ocr)
     args = payload(service, principal)
     created = service.run(principal, "create_image_document", args, "image-text-1")
     assert service.run(principal, "create_image_document", args, "image-text-1") == created
@@ -62,7 +62,7 @@ def test_image_and_text_survive_worker_restart_and_idempotent_replay(system, mon
 
 def test_same_image_with_different_text_never_reuses_wrong_vectors(system, monkeypatch):
     service, worker, principal, _, _ = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", no_ocr)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", no_ocr)
     args = payload(service, principal, "ALPHA-2026 合同解释")
     received = []
     original_embed = worker.embedder.embed
@@ -84,7 +84,7 @@ def test_same_image_with_different_text_never_reuses_wrong_vectors(system, monke
 
 def test_upload_id_binds_image_and_text_atomically(system, monkeypatch):
     service, worker, principal, stranger, _ = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", no_ocr)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", no_ocr)
     args = payload(service, principal)
     args.pop("image_base64")
     ticket = service.run(
@@ -113,7 +113,7 @@ def test_upload_id_binds_image_and_text_atomically(system, monkeypatch):
 
 def test_provided_text_preserved_on_failure_retry_and_model_rebuild(system, monkeypatch):
     service, worker, principal, _, settings = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", no_ocr)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", no_ocr)
     args = payload(service, principal)
     created = service.run(principal, "create_image_document", args)
 

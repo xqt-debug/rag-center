@@ -3,8 +3,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..media import image_media_type, is_image
 from ..models import Document, DocumentVersion, Job, KnowledgeBase
+from .files.media import image_media_type, is_image
 
 
 def knowledge_base_json(session: Session, kb: KnowledgeBase) -> dict:

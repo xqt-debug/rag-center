@@ -10,9 +10,9 @@ from PIL import Image
 from rag_center.app import create_app
 from rag_center.auth import Principal
 from rag_center.errors import DomainError
-from rag_center.ingestion import parse_document
-from rag_center.media import validate_image
-from rag_center.ocr import frame_indices
+from rag_center.services.files.ingestion import parse_document
+from rag_center.services.files.media import validate_image
+from rag_center.services.files.ocr import frame_indices
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ocr-note.png"
 
@@ -73,7 +73,9 @@ def test_real_local_ocr_recognizes_chinese_and_english():
 )
 def test_image_ocr_is_searchable_and_original_bytes_are_preserved(system, monkeypatch, extension, fmt):
     service, worker, principal, stranger, settings = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", lambda image: "学习资料 TCP 重传机制")
+    monkeypatch.setattr(
+        "rag_center.services.files.ocr.recognize_image", lambda image: "学习资料 TCP 重传机制"
+    )
     body = image_bytes(fmt)
     base, created = create_image(service, principal, "笔记." + extension, body)
     ticket = service.run(principal, "download_document", {"document_id": created["id"]})
@@ -109,7 +111,7 @@ def test_gif_samples_frames_deduplicates_text_and_preserves_animation(system, mo
         calls.append(frame.getpixel((0, 0)))
         return "常驻字幕" if len(calls) < 12 else "TCP 最后一帧"
 
-    monkeypatch.setattr("rag_center.ocr.recognize_image", recognize)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", recognize)
     base, created = create_image(service, principal, "动画.gif", body)
     worker.tick()
     assert len(calls) == 12
@@ -142,7 +144,7 @@ def test_gif_samples_frames_deduplicates_text_and_preserves_animation(system, mo
 
 def test_image_without_text_is_stored_without_fake_index_or_api_call(system, monkeypatch):
     service, worker, principal, _, _ = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", lambda image: "")
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", lambda image: "")
 
     def unexpected_embedding(texts):
         pytest.fail("无文字时不应调用向量服务")
@@ -163,7 +165,7 @@ def test_failed_ocr_keeps_original_downloadable_and_can_retry(system, monkeypatc
     def failed(image):
         raise DomainError("ocr_unavailable", "本地 OCR 识别失败", 503)
 
-    monkeypatch.setattr("rag_center.ocr.recognize_image", failed)
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", failed)
     body = image_bytes()
     _, created = create_image(service, principal, "资料.png", body)
     worker.tick()
@@ -172,7 +174,7 @@ def test_failed_ocr_keeps_original_downloadable_and_can_retry(system, monkeypatc
     ticket = service.run(principal, "download_document", {"document_id": doc["id"]})
     path, _ = service.resolve_download(ticket["url"].rsplit("/", 1)[1])
     assert Path(path).read_bytes() == body
-    monkeypatch.setattr("rag_center.ocr.recognize_image", lambda image: "重试识别成功")
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", lambda image: "重试识别成功")
     service.run(principal, "retry_document_processing", {"document_id": doc["id"]})
     worker.tick()
     assert service.run(principal, "get_document", {"document_id": doc["id"]})["status"] == "ready"
@@ -180,7 +182,7 @@ def test_failed_ocr_keeps_original_downloadable_and_can_retry(system, monkeypatc
 
 def test_image_replacement_and_preview_revocation(system, monkeypatch):
     service, worker, principal, _, settings = system
-    monkeypatch.setattr("rag_center.ocr.recognize_image", lambda image: "旧版笔记")
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", lambda image: "旧版笔记")
     base, created = create_image(service, principal, "笔记.png", image_bytes())
     worker.tick()
     doc = service.run(principal, "get_document", {"document_id": created["id"]})
@@ -212,7 +214,7 @@ def test_image_replacement_and_preview_revocation(system, monkeypatch):
             "upload_id": upload_id,
         },
     )
-    monkeypatch.setattr("rag_center.ocr.recognize_image", lambda image: "新版笔记")
+    monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", lambda image: "新版笔记")
     pending = service.run(principal, "download_document", {"document_id": doc["id"]})
     assert pending["filename"].endswith(".png")
     with TestClient(create_app(settings)) as client:
@@ -233,7 +235,7 @@ def test_reject_fake_and_oversized_images(monkeypatch):
         validate_image("损坏.png", image_bytes()[:20])
     with pytest.raises(DomainError, match="不匹配"):
         validate_image("伪装.gif", image_bytes())
-    monkeypatch.setattr("rag_center.media.MAX_IMAGE_PIXELS", 10)
+    monkeypatch.setattr("rag_center.services.files.media.MAX_IMAGE_PIXELS", 10)
     with pytest.raises(DomainError, match="上限"):
         validate_image("大图.png", image_bytes())
 

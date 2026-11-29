@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart TD
-    HTTP[app.py：HTTP 与会话] --> Facade[service.py：事务与操作入口]
+    HTTP[app.py：HTTP 与会话] --> Facade[services/facade.py：事务与操作入口]
     MCP[mcp_server.py：MCP 适配] --> Facade
     Registry[actions.py：操作元数据] --> HTTP
     Registry --> MCP
@@ -17,7 +17,7 @@ flowchart TD
     Facade --> Domains[services/：各领域操作]
     Domains --> DB[(PostgreSQL / 开发 SQLite)]
     Worker[worker.py：租约、重试、发布] --> DB
-    Worker --> Parse[ingestion.py：解析与分块]
+    Worker --> Parse[services/files/ingestion.py：解析与分块]
 ```
 
 HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传／下载有独立事务入口，但仍调用同一套权限策略。
@@ -27,20 +27,21 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | 文件 | 职责 |
 | --- | --- |
 | `rag_center/actions.py` | 请求模型、操作分组、权限、写入标记、MCP 说明的唯一注册表 |
-| `rag_center/service.py` | 参数校验、事务入口、写入锁、幂等回执、鉴权顺序与审计 |
+| `rag_center/services/facade.py` | 参数校验、事务入口、写入锁、幂等回执、鉴权顺序与审计 |
 | `rag_center/services/access.py` | 实时密钥状态、知识库归属、文件归属与访问范围 |
 | `rag_center/services/knowledge_bases.py` | 知识库增删改查 |
-| `rag_center/services/documents.py` | 原文来源、文档版本、文件增删改查、任务查询与重试 |
-| `rag_center/services/transfers.py` | 上传会话、字节接收、原文件下载与每次请求重新鉴权 |
+| `rag_center/services/files/documents.py` | 原文来源、文档版本、文件增删改查、任务查询与重试 |
+| `rag_center/services/files/transfers.py` | 上传会话、字节接收、原文件下载与每次请求重新鉴权 |
 | `rag_center/services/search.py` | 授权范围内召回、混合排名、来源返回与上下文展开 |
+| `rag_center/services/retrieval.py` | 分词、向量请求与相似度计算 |
 | `rag_center/services/accounts.py` | 网页密钥管理、资源用量、操作记录 |
 | `rag_center/services/resources.py` | 显式共享依赖，不保存用户请求状态 |
 | `rag_center/services/quota.py` | 用户存储预留、文件数限制 |
-| `rag_center/services/storage.py` | 本地文件类型与内容校验 |
+| `rag_center/services/files/storage.py` | 本地文件类型与内容校验 |
 | `rag_center/services/serializers.py` | 知识库、文件的公共响应结构 |
-| `rag_center/ingestion.py` | 与数据库无关的 PDF／文本解析及分块规则 |
-| `rag_center/media.py` | 图片格式、像素、帧数和解码量校验 |
-| `rag_center/ocr.py` | 本地 OCR 模型缓存、帧抽样及文字去重 |
+| `rag_center/services/files/ingestion.py` | 按文件格式选择解析和分块方法 |
+| `rag_center/services/files/media.py` | 图片格式、像素、帧数和解码量校验 |
+| `rag_center/services/files/ocr.py` | 本地 OCR 模型缓存、帧抽样及文字去重 |
 | `rag_center/worker.py` | 领取、续租、处理、缓存复用、原子发布、失败记录和常驻循环 |
 | `rag_center/auth.py` | 账号密码登录、自主注册、网页登录会话、API 密钥认证 |
 
