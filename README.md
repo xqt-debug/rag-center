@@ -6,7 +6,7 @@
 
 产品需求见 [documents/PRD.md](documents/PRD.md)，当前实现边界见 [documents/IMPLEMENTATION.md](documents/IMPLEMENTATION.md)。
 
-支持 TXT、Markdown、文本 PDF，以及 PNG、JPEG、GIF、WebP、BMP 图片；网页可直接粘贴纯文本保存为 `.txt` 或 `.md`。
+支持 TXT、Markdown、文本 PDF、Word（`.docx`）、PowerPoint（`.pptx`）、Excel（`.xlsx`）及 PNG、JPEG、GIF、WebP、BMP 图片。网页可直接粘贴纯文本保存为 `.txt` 或 `.md`。Office 文件保留原件，搜索结果可引用 Word 章节或表格行、PPT 幻灯片编号，以及 Excel 工作表和原始单元格范围。
 
 代码职责、扩展方式和关键并发约束见 [维护指南](documents/MAINTAINING.md)。
 

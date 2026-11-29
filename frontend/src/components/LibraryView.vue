@@ -148,7 +148,7 @@ function changePage(delta: number) {
           <span class="subtle">/ 文件</span>
         </h2>
         <p class="muted small">
-          支持文本、PDF、图片与 GIF 动图 · 单文件最多 {{ health.max_file_mb || 20 }} MB
+          支持文本、PDF、Office 和图片 · 单文件最多 {{ health.max_file_mb || 20 }} MB
         </p>
       </div>
       <div class="button-group">
@@ -229,7 +229,7 @@ function changePage(delta: number) {
       <span class="empty-icon"><Upload :size="25" /></span>
       <h3>把资料放进来，让知识连接起来</h3>
       <p>
-        支持 TXT、Markdown、文本 PDF 和 PNG/JPEG/GIF/WebP/BMP。图片通过 OCR
+        支持 TXT、Markdown、文本 PDF、DOCX、PPTX、XLSX 和 PNG/JPEG/GIF/WebP/BMP。图片通过 OCR
         识别文字，原图和动画完整保留。
       </p>
       <button class="text-button" @click="fileInput?.click()">

@@ -305,7 +305,7 @@ const {
               ? '配置包含完整密钥，请仅保存到你信任的客户端。'
               : '将密钥占位符替换为你保存的密钥。'
           }}
-          PDF、图片和动图上传下载需要 Agent 具备 HTTP 文件传输能力。
+          PDF、Office 和图片文件的上传下载需要 Agent 具备 HTTP 文件传输能力。
         </p>
         <div class="modal-buttons">
           <button class="secondary" @click="downloadConfig">

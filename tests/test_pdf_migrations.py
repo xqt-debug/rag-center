@@ -14,6 +14,7 @@ def test_text_pdf_retrieval_preserves_physical_page(system):
     result = service.run(p, "search", {"query": "PDF-018", "mode": "keyword"})
     assert result["results"][0]["document_id"] == doc["id"]
     assert result["results"][0]["page"] == 1
+    assert result["results"][0]["source_location"] is None
     assert "第1页" in result["results"][0]["citation"]
 
 
@@ -40,6 +41,8 @@ def test_frozen_migration_upgrade_downgrade_upgrade(system):
         command.upgrade(config, "head")
         inspector = inspect(connection)
         assert set(Base.metadata.tables) <= set(inspector.get_table_names(schema=schema))
+        columns = {column["name"]: column for column in inspector.get_columns("chunks", schema=schema)}
+        assert columns["source_location"]["nullable"]
         for table in ("sessions", "rate_buckets"):
             indexes = {
                 index["name"]: index["column_names"] for index in inspector.get_indexes(table, schema=schema)

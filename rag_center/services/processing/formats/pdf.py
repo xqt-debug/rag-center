@@ -6,7 +6,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from ....errors import require
-from .types import MAX_TEXT_CHARACTERS, ParsedDocument
+from .types import MAX_TEXT_CHARACTERS, ParsedDocument, TextBlock
 
 MAX_PDF_PAGES = 500
 
@@ -22,6 +22,6 @@ def parse_pdf(path: str, _filename: str, _provided_text: str | None) -> ParsedDo
         length += len(text)
         require(length <= MAX_TEXT_CHARACTERS, "text_limit", "提取文本超过处理上限")
         if text.strip():
-            pages.append((number, text))
+            pages.append(TextBlock(text, page=number))
     require(pages, "ocr_required", "PDF 没有可提取文本，扫描件需要先进行 OCR")
     return ParsedDocument(pages, page_count=len(reader.pages))

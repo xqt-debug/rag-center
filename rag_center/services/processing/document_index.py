@@ -11,7 +11,7 @@ from ...repositories.job_claims import JobClaim
 from ...repositories.models import Chunk
 from ..retrieval import Embedder, tokenize
 from .formats.registry import resolve_format_handler
-from .formats.types import PageText, ParsedDocument
+from .formats.types import ParsedDocument, TextBlock
 
 logger = logging.getLogger(__name__)
 MAX_EMBEDDING_ATTEMPTS = 3
@@ -34,9 +34,9 @@ class DocumentIndexJobHandler:
             handler = resolve_format_handler(claim.filename)
             parsed = handler.parse(claim.path, claim.filename, claim.provided_text)
             self._stage(claim, "chunking")
-            pieces = handler.split(parsed.pages)
+            pieces = handler.split(parsed.blocks)
             self._stage(claim, "indexing")
-            texts = [content for _, content in pieces]
+            texts = [piece.text for piece in pieces]
             with self.db.sessions() as session:
                 vectors = document_indexes.reusable_vectors(session, claim, texts, self.embedder.profile)
             if not pieces:
@@ -48,7 +48,7 @@ class DocumentIndexJobHandler:
             self.record_failure(claim, error)
 
     def publish(
-        self, claim: JobClaim, parsed: ParsedDocument, pieces: list[PageText], vectors: list[list[float]]
+        self, claim: JobClaim, parsed: ParsedDocument, pieces: list[TextBlock], vectors: list[list[float]]
     ) -> None:
         require(len(pieces) == len(vectors), "embedding_response", "向量服务返回数量异常", 503)
         chunks = [
@@ -56,12 +56,13 @@ class DocumentIndexJobHandler:
                 document_id=claim.document_id,
                 version_id=claim.version_id,
                 ordinal=ordinal,
-                page=page,
-                text=content,
-                tokens=" ".join(tokenize(content)),
+                page=piece.page,
+                source_location=piece.source_location,
+                text=piece.text,
+                tokens=" ".join(tokenize(piece.text)),
                 embedding=vector,
             )
-            for ordinal, ((page, content), vector) in enumerate(zip(pieces, vectors, strict=True))
+            for ordinal, (piece, vector) in enumerate(zip(pieces, vectors, strict=True))
         ]
         with self.db.sessions.begin() as session:
             document_indexes.publish(

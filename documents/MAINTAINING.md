@@ -54,7 +54,8 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | `rag_center/services/processing/document_index.py` | 解析、分块、向量生成、发布事务和自动重试 |
 | `rag_center/services/processing/maintenance.py` | 周期性清理过期认证记录和文件资源 |
 | `rag_center/services/processing/formats/registry.py` | 按扩展名选择解析和分块方法 |
-| `rag_center/services/processing/formats/` | TXT、Markdown、PDF、图片的解析模块和共用分块规则 |
+| `rag_center/services/processing/formats/` | TXT、Markdown、PDF、图片、DOCX、PPTX 和 XLSX 的解析模块和共用分块规则 |
+| `rag_center/services/files/office_package.py` | 上传与 Worker 共用的 Office 容器类型和解压体积校验 |
 | `rag_center/services/files/media.py` | 图片格式、像素、帧数和解码量校验 |
 | `rag_center/services/files/ocr.py` | 本地 OCR 模型缓存、帧抽样及文字去重 |
 | `rag_center/worker.py` | 轮询、领取任务和续租，调用索引 Handler 并调度定期清理 |
@@ -80,6 +81,8 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 - 图片 OCR 没有文字时发布 `stored` 版本，保留原图与当前版本指针，但 `indexed_at` 为空且不调用向量服务。不要将此状态混同于 `ready` 或伪造索引成功。
 - 原图预览复用短期下载凭证，每次访问都执行下载授权检查；只允许受支持的栅格图片 inline，禁止直接内嵌任意上传文件。
 - 修改解析／分块规则时同步更新 `CHUNK_PROFILE`，避免错误复用历史向量。
+- Office 片段用 `source_location` 保留 Word 章节或表格行、PPT 幻灯片编号、Excel 工作表和单元格范围。PDF 页码和图片帧号沿用 `page`。
+- XLSX 以只读模式逐行处理可见工作表。`formats/excel.py` 限制工作表数、行号、列数和扫描量，之后仍应用共用文本与片段数量上限。
 - 文件系统和 SQL 不属于同一个事务。写入失败可能留下未引用文件；后续接对象存储时需设计补偿清理，不可在回滚时随意删除可能仍被引用的上传源文件。
 - 不记录供应商／SQLAlchemy 的原始异常文本，它们可能包含文件正文或凭证。记录任务 ID、异常类型和安全的用户提示即可。
 

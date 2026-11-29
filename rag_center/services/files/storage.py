@@ -5,6 +5,7 @@ from pathlib import Path
 from ...config import Settings
 from ...errors import DomainError, require
 from .media import IMAGE_TYPES, is_image, validate_image
+from .office_package import OFFICE_TYPES, validate_office_package
 
 
 class FileStorage:
@@ -20,9 +21,9 @@ class FileStorage:
         )
         ext = Path(name).suffix.lower()
         require(
-            ext in {".txt", ".md", ".pdf", *IMAGE_TYPES},
+            ext in {".txt", ".md", ".pdf", *IMAGE_TYPES, *OFFICE_TYPES},
             "unsupported_type",
-            "支持 TXT、Markdown、文本 PDF、PNG、JPEG、GIF、WebP 和 BMP",
+            "支持 TXT、Markdown、文本 PDF、DOCX、PPTX、XLSX、PNG、JPEG、GIF、WebP 和 BMP",
         )
         return ext
 
@@ -35,6 +36,8 @@ class FileStorage:
             validate_image(name, body)
         elif ext == ".pdf":
             require(body.lstrip().startswith(b"%PDF-"), "invalid_file", "文件不是有效 PDF")
+        elif ext in OFFICE_TYPES:
+            validate_office_package(ext, body)
         else:
             try:
                 body.decode("utf-8-sig")

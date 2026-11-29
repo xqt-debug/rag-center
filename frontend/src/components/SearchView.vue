@@ -80,7 +80,9 @@ const {
         <span class="result-index">{{ String(index + 1).padStart(2, '0') }}</span>
         <FileText :size="17" />
         <strong>{{ hit.title }}</strong>
-        <span class="muted small">{{ hit.page ? `第 ${hit.page} 页` : '文本片段' }}</span>
+        <span class="muted small" v-if="!hit.source_location">
+          {{ hit.page ? `第 ${hit.page} 页` : '文本片段' }}
+        </span>
       </div>
       <p class="result-text">{{ expanded[hit.chunk_id] || hit.text }}</p>
       <div class="result-bottom">

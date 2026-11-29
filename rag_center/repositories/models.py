@@ -160,6 +160,8 @@ class Chunk(Base):
     ordinal: Mapped[int] = mapped_column(Integer)
     # 分块对应的源文档页码；无页码信息时为空。
     page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Office 片段的结构化来源位置，历史索引保留空值。
+    source_location: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # 分块的原始正文。
     text: Mapped[str] = mapped_column(Text)
     # 分词结果，以空格连接，供关键词检索使用。

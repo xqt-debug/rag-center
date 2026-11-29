@@ -12,7 +12,7 @@ from rag_center.config import Settings
 from rag_center.errors import DomainError
 from rag_center.repositories.models import Chunk, Document, Job, LoginSession, RateBucket
 from rag_center.services.authentication import Auth, digest
-from rag_center.services.processing.formats.types import ParsedDocument
+from rag_center.services.processing.formats.types import ParsedDocument, TextBlock
 from rag_center.services.processing.maintenance import Maintenance
 from rag_center.worker import run_worker
 from tests.helpers import pdf_bytes
@@ -51,9 +51,9 @@ def test_replaced_worker_cannot_publish_or_record_failure(system):
         job = session.get(Job, created["job_id"])
         job.claim = "replacement-worker"
         session.commit()
-    pieces = [(None, "工作进程边界测试")]
+    pieces = [TextBlock("工作进程边界测试")]
     worker.handler.publish(
-        claim, ParsedDocument(pieces, 0), pieces, worker.handler.embedder.embed([pieces[0][1]])
+        claim, ParsedDocument(pieces, 0), pieces, worker.handler.embedder.embed([pieces[0].text])
     )
     worker.handler.record_failure(claim, DomainError("old_failure", "旧进程的错误"))
     with service.db.sessions() as session:

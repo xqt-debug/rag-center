@@ -70,6 +70,19 @@ export interface TextPreview {
   next_offset: number | null
   total_characters: number
 }
+export type SourceLocation =
+  | {
+      kind: 'word'
+      headings: string[]
+      paragraph_start?: number
+      paragraph_end?: number
+      table?: number
+      row_start?: number
+      row_end?: number
+    }
+  | { kind: 'slide'; slide: number; title: string }
+  | { kind: 'excel'; sheet: string; range: string }
+
 export interface SearchHit {
   chunk_id: string
   document_id: string
@@ -77,6 +90,7 @@ export interface SearchHit {
   knowledge_base_id: string
   title: string
   page: number | null
+  source_location?: SourceLocation | null
   text: string
   citation: string
 }
@@ -86,7 +100,12 @@ export interface SearchResponse {
   warnings: string[]
 }
 export interface Excerpt {
-  chunks: { chunk_id: string; page: number | null; text: string }[]
+  chunks: {
+    chunk_id: string
+    page: number | null
+    source_location?: SourceLocation | null
+    text: string
+  }[]
 }
 export interface ApiKeyRecord {
   id: string

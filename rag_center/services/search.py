@@ -19,6 +19,35 @@ from .retrieval import cosine, tokenize
 _QUERY_EMBEDDING_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="query-embedding")
 
 
+def _range_label(start: int, end: int, unit: str) -> str:
+    return f"第 {start} {unit}" if start == end else f"第 {start}–{end} {unit}"
+
+
+def _citation(doc: Document, version: DocumentVersion, chunk: Chunk) -> str:
+    location = chunk.source_location
+    if location and location["kind"] == "excel":
+        sheet = location["sheet"].replace("'", "''")
+        return f"{doc.name} · '{sheet}'!{location['range']}"
+    if location and location["kind"] == "slide":
+        labels = [doc.name, f"第 {location['slide']} 张"]
+        if location["title"]:
+            labels.append(location["title"])
+        return " · ".join(labels)
+    if location and location["kind"] == "word":
+        labels = [doc.name]
+        if location["headings"]:
+            labels.append(" › ".join(location["headings"]))
+        if "table" in location:
+            rows = _range_label(location["row_start"], location["row_end"], "行")
+            labels.append(f"表 {location['table']}，{rows}")
+        else:
+            labels.append(_range_label(location["paragraph_start"], location["paragraph_end"], "段"))
+        return " · ".join(labels)
+    if chunk.page:
+        return f"{doc.name}，第{chunk.page}{'帧' if is_image(version.filename) else '页'}"
+    return f"{doc.name}，片段{chunk.ordinal + 1}"
+
+
 class SearchOperations(Operations):
     """检索领域操作，业务事务由 Service.run 统一提交。"""
 
@@ -124,10 +153,9 @@ class SearchOperations(Operations):
                     "knowledge_base_id": doc.kb_id,
                     "title": doc.name,
                     "page": chunk.page,
+                    "source_location": chunk.source_location,
                     "text": content,
-                    "citation": f"{doc.name}，第{chunk.page}{'帧' if is_image(version.filename) else '页'}"
-                    if chunk.page
-                    else f"{doc.name}，片段{chunk.ordinal + 1}",
+                    "citation": _citation(doc, version, chunk),
                 }
             )
             budget -= len(content)
@@ -156,5 +184,13 @@ class SearchOperations(Operations):
         return {
             "document_id": doc.id,
             "version_id": doc.current_version,
-            "chunks": [{"chunk_id": chunk.id, "page": chunk.page, "text": chunk.text} for chunk in rows],
+            "chunks": [
+                {
+                    "chunk_id": chunk.id,
+                    "page": chunk.page,
+                    "source_location": chunk.source_location,
+                    "text": chunk.text,
+                }
+                for chunk in rows
+            ],
         }
