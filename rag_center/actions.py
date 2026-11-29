@@ -58,14 +58,14 @@ ACTIONS: dict[str, ActionSpec] = {
     ),
     "create_document": ActionSpec(
         schemas.DocCreate,
-        "documents",
+        "submission",
         scope="create",
         write=True,
         description="保存纯文本或上传文件。纯文本直接传 knowledge_base_id、以 .txt/.md 结尾的 name 和 text（最多 200000 字符），无需准备上传或提供本地路径；text 与 upload_id 必须且只能传一个。PDF、PNG/JPEG/GIF/WebP/BMP 先上传再传 upload_id。返回异步处理任务，可用 get_ingestion_job 查询；图片 OCR 无文字则仅保存。",
     ),
     "create_image_document": ActionSpec(
         schemas.ImageDocCreate,
-        "documents",
+        "submission",
         scope="create",
         write=True,
         description="同时保存图片与对应纯文本正文。传 knowledge_base_id、带 PNG/JPEG/GIF/WebP/BMP 扩展名的 name、非空 text（最多 200000 字符）；图片二选一：小图片直接传 image_base64（标准 Base64，不带 data: 前缀），或先 prepare_document_upload/HTTP PUT 再传 upload_id。图片与文字绑定到同一文档版本；直接使用提供的文字索引，不再自动 OCR 覆盖。返回异步 job_id。支持 request_id 幂等。",
@@ -87,7 +87,7 @@ ACTIONS: dict[str, ActionSpec] = {
     ),
     "update_document": ActionSpec(
         schemas.DocUpdate,
-        "documents",
+        "submission",
         scope="update",
         write=True,
         description="改名或整体替换内容。修改纯文本直接传 document_id、expected_revision 和完整 text（最多 200000 字符），无需上传；expected_revision 先从 get_document 获取。新版本处理成功后切换，期间旧版仍可读取。上传替换时改用 upload_id，不能同时传 text。",
@@ -119,7 +119,7 @@ ACTIONS: dict[str, ActionSpec] = {
     ),
     "retry_document_processing": ActionSpec(
         schemas.DocRef,
-        "documents",
+        "submission",
         scope="update",
         write=True,
         description="重试失败版本，或在配置真实模型后重建测试／过期模型的索引，需 update 权限。",

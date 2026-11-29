@@ -59,7 +59,9 @@ def test_test_index_can_be_rebuilt_with_real_model(system, monkeypatch):
     real_service, real_worker = Service(service.db, configured), Worker(service.db, configured)
     # 使用固定响应验证发布流程，不调用外部模型，也不把用户文件发送出去。
     monkeypatch.setattr(
-        real_worker.embedder, "embed", lambda texts: [[1.0] * configured.embedding_dimensions for _ in texts]
+        real_worker.handler.embedder,
+        "embed",
+        lambda texts: [[1.0] * configured.embedding_dimensions for _ in texts],
     )
     queued = real_service.run(principal, "retry_document_processing", {"document_id": created["id"]})
     assert queued["version_id"] != old["current_version"]

@@ -10,7 +10,8 @@ import uvicorn  # noqa: E402
 
 from rag_center.config import get_settings  # noqa: E402
 from rag_center.db import Database  # noqa: E402
-from rag_center.worker import Worker  # noqa: E402
+from rag_center.services.processing.maintenance import Maintenance  # noqa: E402
+from rag_center.worker import Worker, run_worker  # noqa: E402
 
 
 def main():
@@ -22,7 +23,7 @@ def main():
     worker = Worker(db, settings)
     stop = threading.Event()
 
-    thread = threading.Thread(target=worker.run, args=(stop,), daemon=True)
+    thread = threading.Thread(target=run_worker, args=(worker, Maintenance(db), stop), daemon=True)
     thread.start()
     try:
         uvicorn.run("rag_center.app:app", host="127.0.0.1", port=8000, access_log=False)

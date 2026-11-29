@@ -144,6 +144,10 @@ class Auth:
             require(token and token.expires_at > time.time(), "unauthorized", "请先登录", 401)
             return Principal(token.user_id, f"user:{token.user_id}", csrf=token.csrf)
 
+    def current_user(self, principal: Principal) -> dict:
+        with self.db.sessions() as session:
+            return self.user_info(session.get(User, principal.user_id), principal.csrf)
+
     def logout(self, token):
         with self.db.sessions() as s:
             row = s.get(LoginSession, digest(token or "", self.settings.secret))

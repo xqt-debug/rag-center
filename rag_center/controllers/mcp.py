@@ -1,13 +1,45 @@
+"""注册 MCP 工具及其 Bearer 认证入口。"""
+
 import inspect
 
 import anyio
+from fastapi.responses import JSONResponse
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.datastructures import Headers
 
-from .actions import ACTIONS
-from .errors import DomainError
+from ..actions import ACTIONS
+from ..errors import DomainError, require
+
+
+class MCPAuthMiddleware:
+    def __init__(self, app, auth):
+        self.app, self.auth = app, auth
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            header = Headers(scope=scope).get("authorization", "")
+            try:
+                require(header.startswith("Bearer "), "unauthorized", "MCP 需要 Bearer 密钥", 401)
+                principal = await anyio.to_thread.run_sync(lambda: self.auth.authenticate(bearer=header[7:]))
+                scope.setdefault("state", {})["principal"] = principal
+            except DomainError as exc:
+                response = JSONResponse(
+                    {"error": exc.payload()},
+                    status_code=exc.status,
+                    headers={"WWW-Authenticate": 'Bearer realm="rag-center"'},
+                )
+                await response(scope, receive, send)
+                return
+            except SQLAlchemyError:
+                response = JSONResponse(
+                    {"error": {"code": "database_unavailable", "message": "数据服务暂时不可用"}}, 503
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def build_mcp(service):

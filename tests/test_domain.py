@@ -9,6 +9,7 @@ from rag_center.auth import Auth
 from rag_center.config import Settings
 from rag_center.errors import DomainError
 from rag_center.models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job, Operation
+from rag_center.services.processing.maintenance import Maintenance
 from rag_center.services.search import SearchOperations
 
 
@@ -239,7 +240,7 @@ def test_deleted_document_cannot_be_republished_or_downloaded(system):
         assert doc.current_version is None
         version = s.get(DocumentVersion, created["version_id"])
         old_path = version.path
-    worker.cleanup()
+    Maintenance(service.db).cleanup()
     assert not Path(old_path).exists()
 
 

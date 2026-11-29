@@ -6,7 +6,7 @@ import httpx
 import jieba
 
 from ..errors import DomainError, require
-from .files.ingestion import CHUNK_PROFILE
+from .processing.formats.chunking import CHUNK_PROFILE
 
 
 def tokenize(text):

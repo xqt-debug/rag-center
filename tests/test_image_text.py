@@ -65,13 +65,13 @@ def test_same_image_with_different_text_never_reuses_wrong_vectors(system, monke
     monkeypatch.setattr("rag_center.services.files.ocr.recognize_image", no_ocr)
     args = payload(service, principal, "ALPHA-2026 合同解释")
     received = []
-    original_embed = worker.embedder.embed
+    original_embed = worker.handler.embedder.embed
 
     def embed(texts):
         received.extend(texts)
         return original_embed(texts)
 
-    monkeypatch.setattr(worker.embedder, "embed", embed)
+    monkeypatch.setattr(worker.handler.embedder, "embed", embed)
     first = service.run(principal, "create_image_document", args)
     worker.tick()
     second = service.run(principal, "create_image_document", {**args, "text": "BETA-2026 学习笔记"})
@@ -120,7 +120,7 @@ def test_provided_text_preserved_on_failure_retry_and_model_rebuild(system, monk
     def unavailable(texts):
         raise DomainError("embedding_not_configured", "测试配置缺失", 503)
 
-    monkeypatch.setattr(worker.embedder, "embed", unavailable)
+    monkeypatch.setattr(worker.handler.embedder, "embed", unavailable)
     worker.tick()
     service.run(principal, "retry_document_processing", {"document_id": created["id"]})
     Worker(service.db, settings).tick()
@@ -129,7 +129,7 @@ def test_provided_text_preserved_on_failure_retry_and_model_rebuild(system, monk
     )
     service, worker = Service(service.db, real), Worker(service.db, real)
     monkeypatch.setattr(
-        worker.embedder, "embed", lambda texts: [[1.0] * real.embedding_dimensions for _ in texts]
+        worker.handler.embedder, "embed", lambda texts: [[1.0] * real.embedding_dimensions for _ in texts]
     )
     rebuilt = service.run(principal, "retry_document_processing", {"document_id": created["id"]})
     worker.tick()

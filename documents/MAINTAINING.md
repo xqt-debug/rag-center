@@ -8,16 +8,20 @@
 
 ```mermaid
 flowchart TD
-    HTTP[app.py：HTTP 与会话] --> Facade[services/facade.py：事务与操作入口]
-    MCP[mcp_server.py：MCP 适配] --> Facade
-    Registry[actions.py：操作元数据] --> HTTP
-    Registry --> MCP
+    HTTP[controllers/http.py：HTTP 与会话] --> Facade[services/facade.py：事务与操作入口]
+    MCP[controllers/mcp.py：MCP 适配] --> Facade
+    Registry[actions.py：操作元数据] --> MCP
     Registry --> Facade
     Facade --> Access[services/access.py：归属与权限]
     Facade --> Domains[services/：各领域操作]
     Domains --> DB[(PostgreSQL / 开发 SQLite)]
-    Worker[worker.py：租约、重试、发布] --> DB
-    Worker --> Parse[services/files/ingestion.py：解析与分块]
+    Facade --> Submit[services/submission：提交版本与 Job]
+    Submit --> Stores[repositories：入队、领取与索引写入]
+    Worker[worker.py：轮询与续租] --> Stores
+    Worker --> Handler[services/processing/document_index.py：索引任务处理]
+    Handler --> Stores
+    Handler --> Formats[services/processing/formats：解析与分块]
+    Stores --> DB
 ```
 
 HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传／下载有独立事务入口，但仍调用同一套权限策略。
@@ -26,11 +30,17 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 
 | 文件 | 职责 |
 | --- | --- |
+| `rag_center/app.py` | 组装应用、控制器与生命周期，保留现有启动入口 |
+| `rag_center/controllers/http.py`、`rag_center/controllers/mcp.py` | Web 和 MCP 的请求、响应、路由及认证适配 |
 | `rag_center/actions.py` | 请求模型、操作分组、权限、写入标记、MCP 说明的唯一注册表 |
 | `rag_center/services/facade.py` | 参数校验、事务入口、写入锁、幂等回执、鉴权顺序与审计 |
 | `rag_center/services/access.py` | 实时密钥状态、知识库归属、文件归属与访问范围 |
 | `rag_center/services/knowledge_bases.py` | 知识库增删改查 |
-| `rag_center/services/files/documents.py` | 原文来源、文档版本、文件增删改查、任务查询与重试 |
+| `rag_center/services/files/documents.py` | 文档查询、正文读取、删除与任务状态查询 |
+| `rag_center/services/submission/documents.py` | 文档创建、版本提交、手动重试与入队 |
+| `rag_center/repositories/document_submissions.py` | 在业务事务内写入文档、版本与待处理任务 |
+| `rag_center/repositories/job_claims.py` | 数据库中的任务领取、续租和阶段更新 |
+| `rag_center/repositories/document_indexes.py` | 查询可复用向量、原子写入索引与发布状态 |
 | `rag_center/services/files/transfers.py` | 上传会话、字节接收、原文件下载与每次请求重新鉴权 |
 | `rag_center/services/search.py` | 授权范围内召回、混合排名、来源返回与上下文展开 |
 | `rag_center/services/retrieval.py` | 分词、向量请求与相似度计算 |
@@ -39,10 +49,13 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | `rag_center/services/quota.py` | 用户存储预留、文件数限制 |
 | `rag_center/services/files/storage.py` | 本地文件类型与内容校验 |
 | `rag_center/services/serializers.py` | 知识库、文件的公共响应结构 |
-| `rag_center/services/files/ingestion.py` | 按文件格式选择解析和分块方法 |
+| `rag_center/services/processing/document_index.py` | 解析、分块、向量生成、发布事务和自动重试 |
+| `rag_center/services/processing/maintenance.py` | 周期性清理过期认证记录和文件资源 |
+| `rag_center/services/processing/formats/registry.py` | 按扩展名选择解析和分块方法 |
+| `rag_center/services/processing/formats/` | TXT、Markdown、PDF、图片的解析模块和共用分块规则 |
 | `rag_center/services/files/media.py` | 图片格式、像素、帧数和解码量校验 |
 | `rag_center/services/files/ocr.py` | 本地 OCR 模型缓存、帧抽样及文字去重 |
-| `rag_center/worker.py` | 领取、续租、处理、缓存复用、原子发布、失败记录和常驻循环 |
+| `rag_center/worker.py` | 轮询、领取任务和续租，调用索引 Handler 并调度定期清理 |
 | `rag_center/auth.py` | 账号密码登录、自主注册、网页登录会话、API 密钥认证 |
 
 ### 新增一个业务操作
@@ -50,7 +63,7 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 1. 在 `schemas.py` 定义请求模型，保留 `extra="forbid"` 和必要的长度、数量限制。
 2. 在对应领域类中实现操作，接收已有 `Session`、`Principal`、当前密钥和请求模型。
 3. 在 `actions.py` 注册模型、分组、权限与是否写入；需要 MCP 暴露时填写说明。
-4. 领域操作不得自行提交事务；由 `Service.run` 将业务修改、审计和幂等回执一起提交。
+4. HTTP 和 MCP 共用 `Service.run`，在同一事务中提交业务修改、入队记录、审计和幂等回执。索引 Handler 管理消费阶段的事务，Repository 使用调用方提供的会话。
 5. 为权限边界和实际业务结果增加测试。HTTP/MCP 的工具定义无需再维护独立列表。
 
 ## 3. 必须保留的约束

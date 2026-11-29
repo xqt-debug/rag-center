@@ -29,6 +29,7 @@ from .quota import QuotaPolicy
 from .resources import Resources
 from .retrieval import Embedder
 from .search import SearchOperations
+from .submission.documents import DocumentSubmission
 
 
 class Service:
@@ -51,6 +52,7 @@ class Service:
         groups = {
             "knowledge_bases": KnowledgeBaseOperations(resources),
             "documents": DocumentOperations(resources),
+            "submission": DocumentSubmission(resources),
             "transfers": self.transfers,
             "search": SearchOperations(resources),
             "accounts": AccountOperations(resources),

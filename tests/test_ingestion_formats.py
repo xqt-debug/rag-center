@@ -1,13 +1,11 @@
 import pytest
 
 from rag_center.errors import DomainError
-from rag_center.services.files.ingestion import (
-    parse_image,
-    parse_markdown,
-    parse_pdf,
-    parse_txt,
-    resolve_format_handler,
-)
+from rag_center.services.processing.formats.image import parse_image
+from rag_center.services.processing.formats.markdown import parse_markdown
+from rag_center.services.processing.formats.pdf import parse_pdf
+from rag_center.services.processing.formats.registry import resolve_format_handler
+from rag_center.services.processing.formats.txt import parse_txt
 
 
 @pytest.mark.parametrize(

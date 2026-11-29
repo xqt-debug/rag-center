@@ -10,9 +10,9 @@ from PIL import Image
 from rag_center.app import create_app
 from rag_center.auth import Principal
 from rag_center.errors import DomainError
-from rag_center.services.files.ingestion import parse_document
 from rag_center.services.files.media import validate_image
 from rag_center.services.files.ocr import frame_indices
+from rag_center.services.processing.formats.registry import parse_document
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ocr-note.png"
 
@@ -149,7 +149,7 @@ def test_image_without_text_is_stored_without_fake_index_or_api_call(system, mon
     def unexpected_embedding(texts):
         pytest.fail("无文字时不应调用向量服务")
 
-    monkeypatch.setattr(worker.embedder, "embed", unexpected_embedding)
+    monkeypatch.setattr(worker.handler.embedder, "embed", unexpected_embedding)
     _, created = create_image(service, principal, "空白.png", image_bytes())
     worker.tick()
     doc = service.run(principal, "get_document", {"document_id": created["id"]})
