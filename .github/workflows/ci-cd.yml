@@ -143,7 +143,7 @@ jobs:
             -v "$PWD/tests/fixtures:/fixtures:ro" \
             --entrypoint sh "$IMAGE" -ec '
               python -m alembic upgrade head
-              python -c "from pathlib import Path; from rag_center.ingestion import parse_document; from rag_center.app import app; assert Path(\"/app/frontend/dist/index.html\").is_file(); assert \"TCP\" in parse_document(\"/fixtures/ocr-note.png\", \"note.png\").text; print(\"Container smoke passed\")"
+              python -c "from pathlib import Path; from rag_center.services.files.ingestion import parse_document; from rag_center.app import app; assert Path(\"/app/frontend/dist/index.html\").is_file(); assert \"TCP\" in parse_document(\"/fixtures/ocr-note.png\", \"note.png\").text; print(\"Container smoke passed\")"
             '
       - name: Verify PostgreSQL migrations inside the runtime image
         env:
