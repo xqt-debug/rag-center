@@ -64,16 +64,22 @@ class SearchOperations(Operations):
         return list(session.scalars(query))
 
     def _keyword_candidates(self, session, base, query):
-        tokens = tokenize(query)
+        tokens = list(dict.fromkeys(tokenize(query)))
         if not tokens:
             return []
         if session.bind.dialect.name == "postgresql":
-            # 文档与查询分词后都使用 simple 词典，以保留中文词项和编号。
-            tsquery = func.plainto_tsquery("simple", " ".join(tokens))
+            full_query = func.plainto_tsquery("simple", " ".join(tokens))
+            # 单词项沿用原查询。多词项允许部分命中，仍优先返回包含全部词项的片段。
+            # tokenize 只保留中英文、数字及编号标点，不包含 tsquery 运算符。
+            candidate_query = full_query if len(tokens) == 1 else func.to_tsquery("simple", " | ".join(tokens))
             return list(
                 session.scalars(
-                    base.where(Chunk.search_vector.op("@@")(tsquery))
-                    .order_by(func.ts_rank_cd(Chunk.search_vector, tsquery).desc(), Chunk.id)
+                    base.where(Chunk.search_vector.bool_op("@@")(candidate_query))
+                    .order_by(
+                        func.ts_rank_cd(Chunk.search_vector, full_query).desc(),
+                        func.ts_rank_cd(Chunk.search_vector, candidate_query).desc(),
+                        Chunk.id,
+                    )
                     .limit(80)
                 )
             )

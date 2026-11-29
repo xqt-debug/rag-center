@@ -59,6 +59,20 @@ def test_retrieval_with_sources(system, mode):
     assert "年假" in expanded["chunks"][0]["text"]
 
 
+def test_keyword_search_prioritizes_full_matches_and_keeps_partial_matches(system):
+    service, worker, p, _, _ = system
+    base = kb(service, p)
+    partial = document(service, worker, p, base, "年假 申请")
+    full = document(service, worker, p, base, "年假 审批")
+    document(service, worker, p, base, "差旅 报销")
+
+    matched = service.run(p, "search", {"query": "年假 审批", "mode": "keyword"})["results"]
+    assert [hit["document_id"] for hit in matched] == [full["id"], partial["id"]]
+
+    matched = service.run(p, "search", {"query": "年假 审批 入口", "mode": "keyword"})["results"]
+    assert [hit["document_id"] for hit in matched] == [full["id"], partial["id"]]
+
+
 def test_document_update_publishes_atomically(system):
     service, worker, p, _, _ = system
     base = kb(service, p)
