@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+from threading import Event
 
 import pytest
 from sqlalchemy import func, select
@@ -8,6 +9,7 @@ from rag_center.auth import Auth
 from rag_center.config import Settings
 from rag_center.errors import DomainError
 from rag_center.models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job, Operation
+from rag_center.services.search import SearchOperations
 
 
 def kb(service, p, name="研究资料"):
@@ -286,6 +288,33 @@ def test_quota_and_filename_validation(system):
     with pytest.raises(DomainError) as exc:
         service.run(p, "create_document", {"knowledge_base_id": base["id"], "name": "x.txt", "text": "test"})
     assert exc.value.code == "quota_exceeded"
+
+
+def test_hybrid_queries_keywords_while_embedding_is_pending(system, monkeypatch):
+    service, worker, p, _, _ = system
+    doc = document(service, worker, p, kb(service, p))
+    embedding_started = Event()
+    keyword_finished = Event()
+    embed = service.embedder.embed
+    keyword_candidates = SearchOperations._keyword_candidates
+
+    def wait_for_keywords(texts):
+        embedding_started.set()
+        assert keyword_finished.wait(timeout=10), "关键词查询未在向量生成结束前完成"
+        return embed(texts)
+
+    def query_keywords(search, session, base, query):
+        try:
+            assert embedding_started.wait(timeout=10), "向量生成未与关键词查询同时启动"
+            return keyword_candidates(search, session, base, query)
+        finally:
+            keyword_finished.set()
+
+    monkeypatch.setattr(service.embedder, "embed", wait_for_keywords)
+    monkeypatch.setattr(SearchOperations, "_keyword_candidates", query_keywords)
+    result = service.run(p, "search", {"query": "年假", "mode": "hybrid"})
+    assert result["results"][0]["document_id"] == doc["id"]
+    assert not result["degraded"]
 
 
 def test_embedding_failure_hybrid_falls_back_to_keyword(system, monkeypatch):

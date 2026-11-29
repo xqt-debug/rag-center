@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,9 @@ from ..models import ApiKey, Chunk, Document, DocumentVersion, KnowledgeBase
 from .files.media import is_image
 from .resources import Operations
 from .retrieval import cosine, tokenize
+
+# 混合检索共享线程池，只把独立的向量生成放到后台。
+_QUERY_EMBEDDING_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="query-embedding")
 
 
 class SearchOperations(Operations):
@@ -28,6 +33,38 @@ class SearchOperations(Operations):
         if key:
             query = query.where(KnowledgeBase.id.in_(key.kb_ids))
         return list(session.scalars(query))
+
+    def _keyword_candidates(self, session, base, query):
+        tokens = tokenize(query)
+        if not tokens:
+            return []
+        if session.bind.dialect.name == "postgresql":
+            # 文档与查询分词后都使用 simple 词典，以保留中文词项和编号。
+            tsquery = func.plainto_tsquery("simple", " ".join(tokens))
+            return list(
+                session.scalars(
+                    base.where(Chunk.search_vector.op("@@")(tsquery))
+                    .order_by(func.ts_rank_cd(Chunk.search_vector, tsquery).desc(), Chunk.id)
+                    .limit(80)
+                )
+            )
+        candidates = list(session.scalars(base))
+        wanted = set(tokens)
+        scored = [(sum(chunk.tokens.split().count(t) for t in wanted), chunk) for chunk in candidates]
+        return [
+            chunk for score, chunk in sorted(scored, key=lambda item: (-item[0], item[1].id)) if score > 0
+        ][:80]
+
+    def _semantic_candidates(self, session, base, vector):
+        semantic_base = base.where(DocumentVersion.embedding_profile == self.embedder.profile)
+        if session.bind.dialect.name == "postgresql":
+            from pgvector.sqlalchemy import Vector
+            from sqlalchemy import bindparam
+
+            distance = Chunk.embedding.op("<=>")(bindparam("query_vector", vector, type_=Vector()))
+            return list(session.scalars(semantic_base.order_by(distance, Chunk.id).limit(80)))
+        candidates = list(session.scalars(semantic_base))
+        return sorted(candidates, key=lambda chunk: -cosine(chunk.embedding, vector))[:80]
 
     def search(
         self, session: Session, principal: Principal, key: ApiKey | None, args: schemas.Search
@@ -49,50 +86,22 @@ class SearchOperations(Operations):
             )
         )
         ranks, warnings = [], []
-        tokens = tokenize(args.query)
-        postgres = session.bind.dialect.name == "postgresql"
-        if args.mode in {"keyword", "hybrid"}:
-            if postgres:
-                # 文档与查询分词后都使用 simple 词典，以保留中文词项和编号。
-                tsquery = func.plainto_tsquery("simple", " ".join(tokens))
-                rows = (
-                    list(
-                        session.scalars(
-                            base.where(Chunk.search_vector.op("@@")(tsquery))
-                            .order_by(func.ts_rank_cd(Chunk.search_vector, tsquery).desc(), Chunk.id)
-                            .limit(80)
-                        )
-                    )
-                    if tokens
-                    else []
-                )
-            else:
-                candidates = list(session.scalars(base))
-                wanted = set(tokens)
-                scored = [(sum(chunk.tokens.split().count(t) for t in wanted), chunk) for chunk in candidates]
-                rows = [
-                    chunk
-                    for score, chunk in sorted(scored, key=lambda item: (-item[0], item[1].id))
-                    if score > 0
-                ][:80]
-            ranks.append(rows)
-        if args.mode in {"semantic", "hybrid"}:
+        if args.mode == "keyword":
+            ranks.append(self._keyword_candidates(session, base, args.query))
+        elif args.mode == "semantic":
+            vector = self.embedder.embed([args.query])[0]
+            ranks.append(self._semantic_candidates(session, base, vector))
+        else:
+            # 等待向量服务时继续用请求会话查关键词，数据库会话始终由请求线程使用。
+            embedding = _QUERY_EMBEDDING_POOL.submit(self.embedder.embed, [args.query])
             try:
-                vector = self.embedder.embed([args.query])[0]
-                semantic_base = base.where(DocumentVersion.embedding_profile == self.embedder.profile)
-                if postgres:
-                    from pgvector.sqlalchemy import Vector
-                    from sqlalchemy import bindparam
-
-                    distance = Chunk.embedding.op("<=>")(bindparam("query_vector", vector, type_=Vector()))
-                    rows = list(session.scalars(semantic_base.order_by(distance, Chunk.id).limit(80)))
-                else:
-                    candidates = list(session.scalars(semantic_base))
-                    rows = sorted(candidates, key=lambda chunk: -cosine(chunk.embedding, vector))[:80]
-                ranks.append(rows)
+                ranks.append(self._keyword_candidates(session, base, args.query))
+            except Exception:
+                embedding.cancel()
+                raise
+            try:
+                ranks.append(self._semantic_candidates(session, base, embedding.result()[0]))
             except DomainError:
-                if args.mode != "hybrid":
-                    raise
                 warnings.append("向量服务不可用，本次仅使用关键词检索")
         fused, chunks = {}, {}
         for rows in ranks:
