@@ -10,8 +10,8 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import Headers
 
-from ..actions import ACTIONS
 from ..errors import DomainError, require
+from ..services.actions import ACTIONS
 
 
 class MCPAuthMiddleware:

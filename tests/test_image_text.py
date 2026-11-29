@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from rag_center.auth import Principal
 from rag_center.errors import DomainError
-from rag_center.models import DocumentVersion, Upload
+from rag_center.repositories.models import DocumentVersion, Upload
+from rag_center.services.authentication import Principal
 from rag_center.services.facade import Service
 from rag_center.worker import Worker
 

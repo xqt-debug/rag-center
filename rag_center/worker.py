@@ -7,8 +7,8 @@ import time
 from sqlalchemy.exc import SQLAlchemyError
 
 from .config import Settings, get_settings
-from .db import Database
 from .repositories import job_claims
+from .repositories.db import Database
 from .repositories.job_claims import JobClaim
 from .services.processing.document_index import DocumentIndexJobHandler
 from .services.processing.maintenance import Maintenance

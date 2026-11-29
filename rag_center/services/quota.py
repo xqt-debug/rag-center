@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from ..config import Settings
 from ..errors import require
-from ..models import Document, DocumentVersion, Upload
+from ..repositories.models import Document, DocumentVersion, Upload
 
 
 class QuotaPolicy:

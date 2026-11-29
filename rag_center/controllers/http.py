@@ -12,9 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..auth import Auth
 from ..config import Settings
 from ..errors import DomainError, require
+from ..services.authentication import Auth
 from ..services.facade import Service
 
 

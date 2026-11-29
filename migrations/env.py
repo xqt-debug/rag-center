@@ -2,7 +2,7 @@ from alembic import context
 from sqlalchemy import create_engine, text
 
 from rag_center.config import get_settings
-from rag_center.models import Base
+from rag_center.repositories.models import Base
 
 target_metadata = Base.metadata
 

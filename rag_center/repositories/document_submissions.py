@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Document, DocumentVersion, Job
+from .models import Document, DocumentVersion, Job
 
 
 def add_document(session: Session, document: Document) -> None:

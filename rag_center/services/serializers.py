@@ -3,7 +3,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Document, DocumentVersion, Job, KnowledgeBase
+from ..repositories.models import Document, DocumentVersion, Job, KnowledgeBase
 from .files.media import image_media_type, is_image
 
 

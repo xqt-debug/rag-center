@@ -10,11 +10,11 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from ... import schemas
-from ...auth import Principal
 from ...errors import DomainError, require
-from ...models import ApiKey, Document, DocumentVersion, Upload, uid
 from ...repositories import document_submissions
+from ...repositories.models import ApiKey, Document, DocumentVersion, Upload, uid
+from .. import schemas
+from ..authentication import Principal
 from ..files.media import is_image
 from ..resources import Operations
 from ..serializers import document_json, index_details

@@ -2,7 +2,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect
 
-from rag_center.models import Base
+from rag_center.repositories.models import Base
 from tests.helpers import pdf_bytes, upload_pdf
 
 

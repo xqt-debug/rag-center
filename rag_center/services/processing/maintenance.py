@@ -6,8 +6,17 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 
-from ...db import Database
-from ...models import Chunk, Document, DocumentVersion, Job, LoginSession, RateBucket, Upload, uid
+from ...repositories.db import Database
+from ...repositories.models import (
+    Chunk,
+    Document,
+    DocumentVersion,
+    Job,
+    LoginSession,
+    RateBucket,
+    Upload,
+    uid,
+)
 
 logger = logging.getLogger(__name__)
 AUTH_CLEANUP_BATCH_SIZE = 1000

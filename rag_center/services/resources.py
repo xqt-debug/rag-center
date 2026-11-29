@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itsdangerous import URLSafeTimedSerializer
 
 from ..config import Settings
-from ..db import Database
+from ..repositories.db import Database
 from .access import AccessPolicy
 from .files.storage import FileStorage
 from .quota import QuotaPolicy

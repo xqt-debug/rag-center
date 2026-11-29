@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from rag_center.app import create_app
-from rag_center.auth import Principal
 from rag_center.errors import DomainError
+from rag_center.services.authentication import Principal
 from rag_center.services.files.media import validate_image
 from rag_center.services.files.ocr import frame_indices
 from rag_center.services.processing.formats.registry import parse_document

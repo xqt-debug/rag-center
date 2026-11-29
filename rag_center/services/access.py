@@ -4,9 +4,9 @@ import time
 
 from sqlalchemy.orm import Session
 
-from ..auth import Principal
 from ..errors import require
-from ..models import ApiKey, Document, KnowledgeBase
+from ..repositories.models import ApiKey, Document, KnowledgeBase
+from .authentication import Principal
 
 
 class AccessPolicy:

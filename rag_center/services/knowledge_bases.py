@@ -7,10 +7,10 @@ import time
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from .. import schemas
-from ..auth import Principal
 from ..errors import require
-from ..models import ApiKey, Document, KnowledgeBase
+from ..repositories.models import ApiKey, Document, KnowledgeBase
+from . import schemas
+from .authentication import Principal
 from .resources import Operations
 from .serializers import knowledge_base_json
 

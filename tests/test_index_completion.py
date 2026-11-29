@@ -1,6 +1,6 @@
 import time
 
-from rag_center.models import DocumentVersion
+from rag_center.repositories.models import DocumentVersion
 
 
 def test_index_timestamp_is_recorded_only_after_publish(system):

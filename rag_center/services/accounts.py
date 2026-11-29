@@ -8,10 +8,10 @@ import time
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import schemas
-from ..auth import SCOPES, Principal, digest
 from ..errors import require
-from ..models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job
+from ..repositories.models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job
+from . import schemas
+from .authentication import SCOPES, Principal, digest
 from .resources import Operations
 
 

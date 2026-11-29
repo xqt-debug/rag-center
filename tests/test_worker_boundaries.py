@@ -8,10 +8,10 @@ from pypdf import PdfReader, PdfWriter
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from rag_center.auth import Auth, digest
 from rag_center.config import Settings
 from rag_center.errors import DomainError
-from rag_center.models import Chunk, Document, Job, LoginSession, RateBucket
+from rag_center.repositories.models import Chunk, Document, Job, LoginSession, RateBucket
+from rag_center.services.authentication import Auth, digest
 from rag_center.services.processing.formats.types import ParsedDocument
 from rag_center.services.processing.maintenance import Maintenance
 from rag_center.worker import run_worker

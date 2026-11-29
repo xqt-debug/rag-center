@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 
 from rag_center.app import create_app
-from rag_center.auth import Auth, hash_password, verify_password
 from rag_center.errors import DomainError
-from rag_center.models import Base, LoginSession, User
+from rag_center.repositories.models import Base, LoginSession, User
+from rag_center.services.authentication import Auth, hash_password, verify_password
 
 
 def test_registration_password_hash_and_repeated_login_preserve_data(system):

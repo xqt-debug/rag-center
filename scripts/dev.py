@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn  # noqa: E402
 
 from rag_center.config import get_settings  # noqa: E402
-from rag_center.db import Database  # noqa: E402
+from rag_center.repositories.db import Database  # noqa: E402
 from rag_center.services.processing.maintenance import Maintenance  # noqa: E402
 from rag_center.worker import Worker, run_worker  # noqa: E402
 

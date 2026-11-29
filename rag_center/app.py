@@ -6,11 +6,11 @@ from pathlib import Path
 import anyio
 from fastapi import FastAPI
 
-from .auth import Auth
 from .config import get_settings
 from .controllers.http import register_http
 from .controllers.mcp import MCPAuthMiddleware, build_mcp
-from .db import Database
+from .repositories.db import Database
+from .services.authentication import Auth
 from .services.facade import Service
 
 

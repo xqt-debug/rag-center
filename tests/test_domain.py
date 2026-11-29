@@ -5,10 +5,10 @@ from threading import Event
 import pytest
 from sqlalchemy import func, select
 
-from rag_center.auth import Auth
 from rag_center.config import Settings
 from rag_center.errors import DomainError
-from rag_center.models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job, Operation
+from rag_center.repositories.models import ApiKey, Audit, Chunk, Document, DocumentVersion, Job, Operation
+from rag_center.services.authentication import Auth
 from rag_center.services.processing.maintenance import Maintenance
 from rag_center.services.search import SearchOperations
 

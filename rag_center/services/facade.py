@@ -12,15 +12,14 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..actions import ACTIONS, ActionSpec
-from ..auth import Principal, digest, rate_limit
 from ..config import Settings
-from ..db import Database
 from ..errors import DomainError, require
-from ..models import ApiKey, Audit, Job, Operation, User
-from ..schemas import Input
+from ..repositories.db import Database
+from ..repositories.models import ApiKey, Audit, Job, Operation, User
 from .access import AccessPolicy
 from .accounts import AccountOperations
+from .actions import ACTIONS, ActionSpec
+from .authentication import Principal, digest, rate_limit
 from .files.documents import DocumentOperations
 from .files.storage import FileStorage
 from .files.transfers import TransferOperations
@@ -28,6 +27,7 @@ from .knowledge_bases import KnowledgeBaseOperations
 from .quota import QuotaPolicy
 from .resources import Resources
 from .retrieval import Embedder
+from .schemas import Input
 from .search import SearchOperations
 from .submission.documents import DocumentSubmission
 

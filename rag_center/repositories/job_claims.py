@@ -7,7 +7,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from ..errors import require
-from ..models import Document, DocumentVersion, Job, KnowledgeBase, uid
+from .models import Document, DocumentVersion, Job, KnowledgeBase, uid
 
 
 @dataclass(frozen=True)

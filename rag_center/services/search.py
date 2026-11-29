@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import schemas
-from ..auth import Principal
 from ..errors import DomainError, require
-from ..models import ApiKey, Chunk, Document, DocumentVersion, KnowledgeBase
+from ..repositories.models import ApiKey, Chunk, Document, DocumentVersion, KnowledgeBase
+from . import schemas
+from .authentication import Principal
 from .files.media import is_image
 from .resources import Operations
 from .retrieval import cosine, tokenize

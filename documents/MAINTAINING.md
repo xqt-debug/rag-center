@@ -10,7 +10,7 @@
 flowchart TD
     HTTP[controllers/http.py：HTTP 与会话] --> Facade[services/facade.py：事务与操作入口]
     MCP[controllers/mcp.py：MCP 适配] --> Facade
-    Registry[actions.py：操作元数据] --> MCP
+    Registry[services/actions.py：操作元数据] --> MCP
     Registry --> Facade
     Facade --> Access[services/access.py：归属与权限]
     Facade --> Domains[services/：各领域操作]
@@ -32,12 +32,14 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | --- | --- |
 | `rag_center/app.py` | 组装应用、控制器与生命周期，保留现有启动入口 |
 | `rag_center/controllers/http.py`、`rag_center/controllers/mcp.py` | Web 和 MCP 的请求、响应、路由及认证适配 |
-| `rag_center/actions.py` | 请求模型、操作分组、权限、写入标记、MCP 说明的唯一注册表 |
+| `rag_center/services/actions.py` | 操作分组、权限、写入标记、MCP 说明与请求模型注册 |
+| `rag_center/services/schemas.py` | Web 和 MCP 共用的请求模型 |
 | `rag_center/services/facade.py` | 参数校验、事务入口、写入锁、幂等回执、鉴权顺序与审计 |
 | `rag_center/services/access.py` | 实时密钥状态、知识库归属、文件归属与访问范围 |
 | `rag_center/services/knowledge_bases.py` | 知识库增删改查 |
 | `rag_center/services/files/documents.py` | 文档查询、正文读取、删除与任务状态查询 |
 | `rag_center/services/submission/documents.py` | 文档创建、版本提交、手动重试与入队 |
+| `rag_center/repositories/db.py`、`rag_center/repositories/models.py` | 数据库连接、会话工厂与 ORM 表定义 |
 | `rag_center/repositories/document_submissions.py` | 在业务事务内写入文档、版本与待处理任务 |
 | `rag_center/repositories/job_claims.py` | 数据库中的任务领取、续租和阶段更新 |
 | `rag_center/repositories/document_indexes.py` | 查询可复用向量、原子写入索引与发布状态 |
@@ -56,13 +58,13 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | `rag_center/services/files/media.py` | 图片格式、像素、帧数和解码量校验 |
 | `rag_center/services/files/ocr.py` | 本地 OCR 模型缓存、帧抽样及文字去重 |
 | `rag_center/worker.py` | 轮询、领取任务和续租，调用索引 Handler 并调度定期清理 |
-| `rag_center/auth.py` | 账号密码登录、自主注册、网页登录会话、API 密钥认证 |
+| `rag_center/services/authentication.py` | 账号密码登录、自主注册、网页登录会话、API 密钥认证 |
 
 ### 新增一个业务操作
 
-1. 在 `schemas.py` 定义请求模型，保留 `extra="forbid"` 和必要的长度、数量限制。
+1. 在 `services/schemas.py` 定义请求模型，保留 `extra="forbid"` 和必要的长度、数量限制。
 2. 在对应领域类中实现操作，接收已有 `Session`、`Principal`、当前密钥和请求模型。
-3. 在 `actions.py` 注册模型、分组、权限与是否写入；需要 MCP 暴露时填写说明。
+3. 在 `services/actions.py` 注册模型、分组、权限与是否写入。需要向 MCP 暴露时填写说明。
 4. HTTP 和 MCP 共用 `Service.run`，在同一事务中提交业务修改、入队记录、审计和幂等回执。索引 Handler 管理消费阶段的事务，Repository 使用调用方提供的会话。
 5. 为权限边界和实际业务结果增加测试。HTTP/MCP 的工具定义无需再维护独立列表。
 

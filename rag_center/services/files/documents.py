@@ -7,10 +7,10 @@ import time
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ... import schemas
-from ...auth import Principal
 from ...errors import require
-from ...models import ApiKey, Document, DocumentVersion, Job
+from ...repositories.models import ApiKey, Document, DocumentVersion, Job
+from .. import schemas
+from ..authentication import Principal
 from ..resources import Operations
 from ..serializers import document_json, index_details
 from .media import is_image

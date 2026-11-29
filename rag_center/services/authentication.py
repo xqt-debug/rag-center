@@ -8,10 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .config import Settings
-from .db import Database
-from .errors import DomainError, require
-from .models import ApiKey, LoginSession, RateBucket, User
+from ..config import Settings
+from ..errors import DomainError, require
+from ..repositories.db import Database
+from ..repositories.models import ApiKey, LoginSession, RateBucket, User
 
 SCOPES = {"read", "create", "update", "delete", "download", "kb:create"}
 

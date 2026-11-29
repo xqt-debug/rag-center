@@ -4,11 +4,11 @@ import logging
 import time
 
 from ...config import Settings
-from ...db import Database
 from ...errors import DomainError, require
-from ...models import Chunk
 from ...repositories import document_indexes, job_claims
+from ...repositories.db import Database
 from ...repositories.job_claims import JobClaim
+from ...repositories.models import Chunk
 from ..retrieval import Embedder, tokenize
 from .formats.registry import resolve_format_handler
 from .formats.types import PageText, ParsedDocument

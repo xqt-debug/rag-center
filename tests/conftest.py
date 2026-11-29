@@ -5,10 +5,10 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from rag_center.auth import Principal
 from rag_center.config import Settings
-from rag_center.db import Database
-from rag_center.models import User
+from rag_center.repositories.db import Database
+from rag_center.repositories.models import User
+from rag_center.services.authentication import Principal
 from rag_center.services.facade import Service
 from rag_center.worker import Worker
 

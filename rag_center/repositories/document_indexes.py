@@ -5,8 +5,8 @@ import time
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from ..models import Chunk, Document, DocumentVersion, Job, KnowledgeBase, User
 from .job_claims import JobClaim
+from .models import Chunk, Document, DocumentVersion, Job, KnowledgeBase, User
 
 
 def reusable_vectors(
