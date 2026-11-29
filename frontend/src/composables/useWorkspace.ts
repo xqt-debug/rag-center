@@ -1,5 +1,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { action, api, setCsrf, errorMessage, putUpload } from '../api'
+import { setCsrf, errorMessage } from '../api'
+import { workspaceApi } from '../workspaceApi'
+import { bindAsyncActions } from './asyncActions'
 import { emptyEditorForm } from '../types'
 import { indexPollingSeconds, newlyIndexed } from '../documentIndex'
 import { titles, statusLabels, scopeLabels, actionLabels } from '../labels'
@@ -14,15 +16,9 @@ import type {
   EditorForm,
   TextPreview,
   SearchHit,
-  SearchResponse,
   SearchMode,
   Scope,
   DialogKind,
-  Paged,
-  ItemList,
-  Excerpt,
-  CreatedKey,
-  UploadTicket,
 } from '../types'
 
 /** 统一管理工作空间生命周期，各页面通过带类型约束的依赖注入上下文使用该实例。 */
@@ -92,24 +88,9 @@ export function useWorkspace() {
     clearTimeout(toastTimer)
     toastTimer = setTimeout(() => (toast.value = ''), 4000)
   }
-  async function attempt(fn: () => Promise<void>) {
-    if (busy.value) return
-    busy.value = true
-    error.value = ''
-    try {
-      await fn()
-    } catch (e: unknown) {
-      error.value = errorMessage(e)
-    } finally {
-      busy.value = false
-    }
-  }
   async function refresh() {
     const accountId = user.value?.id
-    const [b, s] = await Promise.all([
-      action<Paged<KnowledgeBase>>('list_knowledge_bases', { limit: 100 }),
-      action<Usage>('usage'),
-    ])
+    const [b, s] = await Promise.all([workspaceApi.listBases({ limit: 100 }), workspaceApi.usage()])
     if (user.value?.id !== accountId) return
     bases.value = b.items
     stats.value = s
@@ -126,7 +107,7 @@ export function useWorkspace() {
     const knowledgeBaseId = selected.value
     const offset = docOffset.value
     const accountId = user.value?.id
-    const data = await action<Paged<DocumentRecord>>('list_documents', {
+    const data = await workspaceApi.listDocuments({
       knowledge_base_id: knowledgeBaseId,
       offset,
     })
@@ -152,7 +133,7 @@ export function useWorkspace() {
           await loadPreviewImage(current)
         }
         if (current.current_version && preview.value?.version_id !== current.current_version) {
-          const text = await action<TextPreview>('read_document', { document_id: current.id })
+          const text = await workspaceApi.readDocument({ document_id: current.id })
           if (
             modal.value === 'preview' &&
             form.value.id === current.id &&
@@ -169,22 +150,19 @@ export function useWorkspace() {
   async function selectBase(id: string) {
     selected.value = id
     docOffset.value = 0
-    await attempt(loadDocs)
+    await loadDocs()
   }
   async function loadKeys() {
-    const { items } = await action<ItemList<ApiKeyRecord>>('list_api_keys')
+    const { items } = await workspaceApi.listKeys()
     // 后端保留撤销记录供审计，前端密钥列表仅展示未撤销的记录。
     keys.value = items.filter((key) => !key.revoked)
   }
   async function navigate(value: string) {
     page.value = value
     error.value = ''
-    await attempt(async () => {
-      if (value === 'keys') await loadKeys()
-      if (value === 'activity')
-        audit.value = (await action<ItemList<AuditEvent>>('list_audit_events')).items
-      if (value === 'library') await refresh()
-    })
+    if (value === 'keys') await loadKeys()
+    if (value === 'activity') audit.value = (await workspaceApi.listAudit()).items
+    if (value === 'library') await refresh()
   }
   function toggleRegistration() {
     registering.value = !registering.value
@@ -193,41 +171,37 @@ export function useWorkspace() {
     error.value = ''
   }
   async function login() {
-    await attempt(async () => {
-      if (registering.value && password.value !== confirmPassword.value)
-        throw new Error('两次输入的密码不一致')
-      user.value = await api<User>(registering.value ? '/api/auth/register' : '/api/auth/login', {
-        username: username.value,
-        password: password.value,
-      })
-      setCsrf(user.value.csrf)
-      password.value = ''
-      confirmPassword.value = ''
-      registering.value = false
-      await refresh()
+    if (registering.value && password.value !== confirmPassword.value)
+      throw new Error('两次输入的密码不一致')
+    user.value = await (registering.value ? workspaceApi.register : workspaceApi.login)({
+      username: username.value,
+      password: password.value,
     })
+    setCsrf(user.value.csrf)
+    password.value = ''
+    confirmPassword.value = ''
+    registering.value = false
+    await refresh()
   }
   async function logout() {
-    await attempt(async () => {
-      await api('/api/auth/logout', {})
-      user.value = null
-      setCsrf('')
-      // 退出后清空当前账户的数据，避免下次使用其他账号登录时残留旧状态。
-      closeModal()
-      bases.value = []
-      selected.value = ''
-      keys.value = []
-      keyBases.value = []
-      audit.value = []
-      stats.value = {}
-      docs.value = []
-      docTotal.value = 0
-      docOffset.value = 0
-      results.value = []
-      warnings.value = []
-      searched.value = false
-      expanded.value = {}
-    })
+    await workspaceApi.logout()
+    user.value = null
+    setCsrf('')
+    // 退出后清空当前账户的数据，避免下次使用其他账号登录时残留旧状态。
+    closeModal()
+    bases.value = []
+    selected.value = ''
+    keys.value = []
+    keyBases.value = []
+    audit.value = []
+    stats.value = {}
+    docs.value = []
+    docTotal.value = 0
+    docOffset.value = 0
+    results.value = []
+    warnings.value = []
+    searched.value = false
+    expanded.value = {}
   }
   function openModal(type: DialogKind, value: Partial<EditorForm> = {}) {
     error.value = ''
@@ -243,40 +217,29 @@ export function useWorkspace() {
     error.value = ''
   }
   async function saveBase() {
-    await attempt(async () => {
-      const editing = form.value.id
-      const result = await action<KnowledgeBase>(
-        editing ? 'update_knowledge_base' : 'create_knowledge_base',
-        {
-          ...(editing
-            ? { knowledge_base_id: form.value.id, expected_revision: form.value.revision }
-            : {}),
-          name: form.value.name,
-          description: form.value.description || '',
-        },
-        true,
-      )
-      selected.value = result.id
-      closeModal()
-      await refresh()
-      notify(editing ? '知识库已更新' : '知识库已创建')
-    })
+    const editing = form.value.id
+    const body = { name: form.value.name, description: form.value.description || '' }
+    const result = editing
+      ? await workspaceApi.updateBase({
+          ...body,
+          knowledge_base_id: form.value.id,
+          expected_revision: form.value.revision,
+        })
+      : await workspaceApi.createBase(body)
+    selected.value = result.id
+    closeModal()
+    await refresh()
+    notify(editing ? '知识库已更新' : '知识库已创建')
   }
   async function removeResource() {
-    await attempt(async () => {
-      const kb = modal.value === 'delete-base'
-      await action(
-        kb ? 'delete_knowledge_base' : 'delete_document',
-        {
-          [kb ? 'knowledge_base_id' : 'document_id']: form.value.id,
-          expected_revision: form.value.revision,
-        },
-        true,
-      )
-      closeModal()
-      await refresh()
-      notify('资料已删除')
+    const kb = modal.value === 'delete-base'
+    await (kb ? workspaceApi.deleteBase : workspaceApi.deleteDocument)({
+      id: form.value.id,
+      expected_revision: form.value.revision,
     })
+    closeModal()
+    await refresh()
+    notify('资料已删除')
   }
   async function uploadFiles(event: Event) {
     const files = Array.from((event.target as HTMLInputElement).files || [])
@@ -284,6 +247,7 @@ export function useWorkspace() {
     // 将整批上传绑定到开始时选定的知识库，避免导航变化导致文件上传到其他位置。
     const knowledgeBaseId = selected.value
     const accountId = user.value?.id
+    // 批量上传单独维护进度和清理逻辑，失败后仍尝试刷新已成功上传的部分。
     uploading.value = true
     error.value = ''
     try {
@@ -291,17 +255,17 @@ export function useWorkspace() {
         if (user.value?.id !== accountId) throw new Error('登录状态已变化，上传已停止')
         const file = files[i]!
         uploadProgress.value = `${i + 1} / ${files.length} · ${file.name}`
-        const ticket = await action<UploadTicket>(
-          'prepare_document_upload',
-          { knowledge_base_id: knowledgeBaseId, filename: file.name, size: file.size },
-          true,
-        )
-        await putUpload(ticket, file)
-        await action(
-          'create_document',
-          { knowledge_base_id: knowledgeBaseId, name: file.name, upload_id: ticket.upload_id },
-          true,
-        )
+        const ticket = await workspaceApi.prepareUpload({
+          knowledge_base_id: knowledgeBaseId,
+          filename: file.name,
+          size: file.size,
+        })
+        await workspaceApi.upload(ticket, file)
+        await workspaceApi.createDocument({
+          knowledge_base_id: knowledgeBaseId,
+          name: file.name,
+          upload_id: ticket.upload_id,
+        })
       }
       await refresh()
       notify('文件已上传，正在等待处理')
@@ -319,19 +283,17 @@ export function useWorkspace() {
     }
   }
   async function showDocument(doc: DocumentRecord) {
-    await attempt(async () => {
-      form.value = { ...emptyEditorForm(), ...doc }
-      modal.value = 'preview'
-      preview.value = null
-      previewImageUrl.value = ''
-      if (doc.is_image) await loadPreviewImage(doc)
-      preview.value = doc.current_version
-        ? await action<TextPreview>('read_document', { document_id: doc.id })
-        : null
-    })
+    form.value = { ...emptyEditorForm(), ...doc }
+    modal.value = 'preview'
+    preview.value = null
+    previewImageUrl.value = ''
+    if (doc.is_image) await loadPreviewImage(doc)
+    preview.value = doc.current_version
+      ? await workspaceApi.readDocument({ document_id: doc.id })
+      : null
   }
   async function loadPreviewImage(doc: Pick<DocumentRecord, 'id'>) {
-    const ticket = await action<{ url: string }>('download_document', { document_id: doc.id })
+    const ticket = await workspaceApi.downloadDocument({ document_id: doc.id })
     const path = new URL(ticket.url, location.origin).pathname
     if (!path.startsWith('/api/transfers/download/')) throw new Error('图片预览地址无效')
     // 临时链接只保留在当前弹窗，服务端仍会校验撤销、版本变化和删除状态。
@@ -339,129 +301,95 @@ export function useWorkspace() {
       previewImageUrl.value = `${path}?inline=true`
   }
   async function refreshPreviewImage() {
-    await attempt(() => loadPreviewImage(form.value))
+    await loadPreviewImage(form.value)
   }
   async function createText() {
-    await attempt(async () => {
-      await action(
-        'create_document',
-        {
-          knowledge_base_id: form.value.knowledge_base_id,
-          name: form.value.name,
-          text: form.value.text,
-        },
-        true,
-      )
-      closeModal()
-      await refresh()
-      notify('文本已保存，正在等待建立索引')
+    await workspaceApi.createDocument({
+      knowledge_base_id: form.value.knowledge_base_id,
+      name: form.value.name,
+      text: form.value.text,
     })
+    closeModal()
+    await refresh()
+    notify('文本已保存，正在等待建立索引')
   }
   async function readMore() {
-    await attempt(async () => {
-      const current = preview.value
-      if (!current || current.next_offset === null) return
-      const next = await action<TextPreview>('read_document', {
-        document_id: form.value.id,
-        offset: current.next_offset,
-      })
-      if (next.version_id !== current.version_id) throw new Error('文件版本已更新，请重新打开预览')
-      preview.value = { ...next, text: current.text + next.text }
+    const current = preview.value
+    if (!current || current.next_offset === null) return
+    const next = await workspaceApi.readDocument({
+      document_id: form.value.id,
+      offset: current.next_offset,
     })
+    if (next.version_id !== current.version_id) throw new Error('文件版本已更新，请重新打开预览')
+    preview.value = { ...next, text: current.text + next.text }
   }
   async function editDocument(doc: DocumentRecord) {
-    await attempt(async () => {
-      const fresh = await action<DocumentRecord>('get_document', { document_id: doc.id })
-      openModal('edit-doc', { ...fresh, text: null, replace: false })
-      if (/\.(md|txt)$/i.test(doc.name) && doc.current_version) {
-        const data = await action<TextPreview>('read_document', {
-          document_id: doc.id,
-          limit: 20000,
-        })
-        if (data.next_offset === null) form.value.text = data.text
-      }
-    })
+    const fresh = await workspaceApi.getDocument({ document_id: doc.id })
+    openModal('edit-doc', { ...fresh, text: null, replace: false })
+    if (/\.(md|txt)$/i.test(doc.name) && doc.current_version) {
+      const data = await workspaceApi.readDocument({
+        document_id: doc.id,
+        limit: 20000,
+      })
+      if (data.next_offset === null) form.value.text = data.text
+    }
   }
   async function saveDocument() {
-    await attempt(async () => {
-      await action(
-        'update_document',
-        {
-          document_id: form.value.id,
-          expected_revision: form.value.revision,
-          name: form.value.name,
-          ...(form.value.replace ? { text: form.value.text } : {}),
-        },
-        true,
-      )
-      closeModal()
-      await refresh()
-      notify('修改已提交')
+    await workspaceApi.updateDocument({
+      document_id: form.value.id,
+      expected_revision: form.value.revision,
+      name: form.value.name,
+      ...(form.value.replace ? { text: form.value.text } : {}),
     })
+    closeModal()
+    await refresh()
+    notify('修改已提交')
   }
   async function replaceFile(event: Event) {
     const file = (event.target as HTMLInputElement).files?.[0]
     if (!file) return
-    await attempt(async () => {
-      const ticket = await action<UploadTicket>(
-        'prepare_document_upload',
-        {
-          knowledge_base_id: form.value.knowledge_base_id,
-          document_id: form.value.id,
-          filename: file.name,
-          size: file.size,
-        },
-        true,
-      )
-      await putUpload(ticket, file)
-      await action(
-        'update_document',
-        {
-          document_id: form.value.id,
-          expected_revision: form.value.revision,
-          upload_id: ticket.upload_id,
-        },
-        true,
-      )
-      closeModal()
-      await refresh()
-      notify('新版本已提交，索引完成后自动切换')
+    const ticket = await workspaceApi.prepareUpload({
+      knowledge_base_id: form.value.knowledge_base_id,
+      document_id: form.value.id,
+      filename: file.name,
+      size: file.size,
     })
+    await workspaceApi.upload(ticket, file)
+    await workspaceApi.updateDocument({
+      document_id: form.value.id,
+      expected_revision: form.value.revision,
+      upload_id: ticket.upload_id,
+    })
+    closeModal()
+    await refresh()
+    notify('新版本已提交，索引完成后自动切换')
   }
   async function download(doc: Pick<DocumentRecord, 'id'>) {
-    await attempt(async () => {
-      const result = await action<{ url: string }>('download_document', { document_id: doc.id })
-      location.assign(result.url)
-    })
+    const result = await workspaceApi.downloadDocument({ document_id: doc.id })
+    location.assign(result.url)
   }
   async function retry(doc: Pick<DocumentRecord, 'id'>) {
-    await attempt(async () => {
-      await action('retry_document_processing', { document_id: doc.id }, true)
-      await refresh()
-      notify('已重新加入处理队列')
-    })
+    await workspaceApi.retryDocument({ document_id: doc.id })
+    await refresh()
+    notify('已重新加入处理队列')
   }
   async function search() {
-    await attempt(async () => {
-      const result = await action<SearchResponse>('search', {
-        query: query.value,
-        mode: mode.value,
-        ...(searchBase.value ? { knowledge_base_ids: [searchBase.value] } : {}),
-      })
-      results.value = result.results
-      warnings.value = result.warnings
-      searched.value = true
-      expanded.value = {}
+    const result = await workspaceApi.search({
+      query: query.value,
+      mode: mode.value,
+      ...(searchBase.value ? { knowledge_base_ids: [searchBase.value] } : {}),
     })
+    results.value = result.results
+    warnings.value = result.warnings
+    searched.value = true
+    expanded.value = {}
   }
   async function expand(hit: SearchHit) {
-    await attempt(async () => {
-      const data = await action<Excerpt>('get_document_excerpt', {
-        document_id: hit.document_id,
-        chunk_id: hit.chunk_id,
-      })
-      expanded.value[hit.chunk_id] = data.chunks.map((c) => c.text).join('\n\n')
+    const data = await workspaceApi.getExcerpt({
+      document_id: hit.document_id,
+      chunk_id: hit.chunk_id,
     })
+    expanded.value[hit.chunk_id] = data.chunks.map((c) => c.text).join('\n\n')
   }
   function newKey() {
     keyMode.value = 'read'
@@ -473,25 +401,21 @@ export function useWorkspace() {
     keyScopes.value = keyMode.value === 'full' ? (Object.keys(scopeLabels) as Scope[]) : ['read']
   }
   async function createKey() {
-    await attempt(async () => {
-      const result = await action<CreatedKey>('create_api_key', {
-        name: form.value.name,
-        knowledge_base_ids: keyBases.value,
-        scopes: keyScopes.value,
-        expires_in_days: Number(form.value.days) || null,
-      })
-      rawKey.value = result.key
-      modal.value = 'config'
-      await loadKeys()
+    const result = await workspaceApi.createKey({
+      name: form.value.name,
+      knowledge_base_ids: keyBases.value,
+      scopes: keyScopes.value,
+      expires_in_days: Number(form.value.days) || null,
     })
+    rawKey.value = result.key
+    modal.value = 'config'
+    await loadKeys()
   }
   async function revoke(key: Pick<ApiKeyRecord, 'id'>) {
-    await attempt(async () => {
-      await action('revoke_api_key', { key_id: key.id }, true)
-      keys.value = keys.value.filter((item) => item.id !== key.id)
-      closeModal()
-      notify('密钥已撤销')
-    })
+    await workspaceApi.revokeKey({ key_id: key.id })
+    keys.value = keys.value.filter((item) => item.id !== key.id)
+    closeModal()
+    notify('密钥已撤销')
   }
   async function copy(value: string) {
     try {
@@ -509,10 +433,11 @@ export function useWorkspace() {
     a.click()
     URL.revokeObjectURL(url)
   }
+  // 初始化使用 booting；未登录时 /me 返回的错误不作为用户操作失败展示。
   onMounted(async () => {
     try {
-      health.value = await api<Health>('/api/health')
-      user.value = await api<User>('/api/auth/me')
+      health.value = await workspaceApi.health()
+      user.value = await workspaceApi.me()
       setCsrf(user.value.csrf)
       await refresh()
     } catch (e: unknown) {
@@ -520,6 +445,7 @@ export function useWorkspace() {
     } finally {
       booting.value = false
     }
+    // 轮询调用原始方法并独立处理失败，避免触发全局 busy 或反复弹出后台错误。
     timer = setInterval(async () => {
       if (
         ++poll % indexPollingSeconds(docs.value, stats.value.queued) === 0 &&
@@ -533,7 +459,7 @@ export function useWorkspace() {
         const accountId = user.value.id
         try {
           await loadDocs()
-          const usage = await action<Usage>('usage')
+          const usage = await workspaceApi.usage()
           if (user.value?.id === accountId) stats.value = usage
         } catch {
           /* 后台轮询失败时不反复打扰用户；手动刷新会展示具体错误。 */
@@ -548,6 +474,30 @@ export function useWorkspace() {
     clearTimeout(toastTimer)
   })
   return {
+    // 组件拿到的方法统一经过操作边界；上面的业务编排仍调用原函数，使异常正常向外传播。
+    ...bindAsyncActions(busy, error, {
+      refresh,
+      loadDocs,
+      selectBase,
+      navigate,
+      login,
+      logout,
+      saveBase,
+      removeResource,
+      showDocument,
+      refreshPreviewImage,
+      createText,
+      readMore,
+      editDocument,
+      saveDocument,
+      replaceFile,
+      download,
+      retry,
+      search,
+      expand,
+      createKey,
+      revoke,
+    }),
     user,
     health,
     booting,
@@ -572,8 +522,6 @@ export function useWorkspace() {
     form,
     preview,
     previewImageUrl,
-    refreshPreviewImage,
-    createText,
     query,
     mode,
     searchBase,
@@ -597,31 +545,11 @@ export function useWorkspace() {
     scopeLabels,
     actionLabels,
     notify,
-    attempt,
-    refresh,
-    loadDocs,
-    selectBase,
-    navigate,
-    login,
-    logout,
     openModal,
     closeModal,
-    saveBase,
-    removeResource,
     uploadFiles,
-    showDocument,
-    readMore,
-    editDocument,
-    saveDocument,
-    replaceFile,
-    download,
-    retry,
-    search,
-    expand,
     newKey,
     changeKeyMode,
-    createKey,
-    revoke,
     copy,
     downloadConfig,
   }

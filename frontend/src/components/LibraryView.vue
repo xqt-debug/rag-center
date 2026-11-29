@@ -38,7 +38,6 @@ const {
   docTotal,
   docOffset,
   currentBase,
-  attempt,
   refresh,
   loadDocs,
   selectBase,
@@ -54,7 +53,7 @@ const indexingSummary = computed(() => summarizeIndexing(docs.value))
 
 function changePage(delta: number) {
   docOffset.value += delta
-  void attempt(loadDocs)
+  void loadDocs()
 }
 </script>
 
@@ -158,7 +157,7 @@ function changePage(delta: number) {
           title="刷新"
           aria-label="刷新文件列表"
           :disabled="busy"
-          @click="attempt(refresh)"
+          @click="refresh()"
         >
           <RefreshCw :size="16" />
         </button>

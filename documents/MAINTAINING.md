@@ -76,11 +76,15 @@ HTTP 和 MCP 仅承担传输适配，不复制业务逻辑。直接字节上传�
 | `src/components/*View.vue` | 登录、知识库、搜索、密钥、操作记录等展示和交互 |
 | `src/components/WorkspaceDialogs.vue` | 管理弹窗与表单展示 |
 | `src/composables/useWorkspace.ts` | 工作空间状态、异步操作编排、轮询和组件生命周期 |
+| `src/api.ts` | HTTP 传输、CSRF、响应解析、错误类型和文件传输 |
+| `src/workspaceApi.ts` | 具名业务接口、请求与响应类型、幂等策略 |
+| `src/composables/asyncActions.ts` | 界面异步操作的统一忙碌状态、防重复触发与错误展示 |
 | `src/context.ts` | 类型明确的依赖注入入口；子视图不另建 workspace |
 | `src/types.ts` | HTTP 响应和表单类型，不使用 `any` 传递业务数据 |
-| `src/api.ts` | 请求、CSRF、错误解释、文件传输和展示格式工具 |
 | `src/labels.ts` | 与状态无关的界面文案 |
 | `src/style.css` | 统一样式与响应式规则 |
+
+`useWorkspace` 的业务方法直接调用 `workspaceApi`。交给组件的方法统一通过 `bindAsyncActions` 管理错误和忙碌状态。内部编排调用原方法，让失败中断后续步骤。初始化、后台轮询和批量上传各自管理生命周期和失败恢复。
 
 修改响应结构时同步更新后端 serializer 和前端类型。表单使用副本；关闭弹窗清空正文与完整密钥。异步文件列表响应需检查请求序号、知识库、页码和账户，避免过时请求覆盖当前视图。批量上传绑定开始时选定的知识库。
 
